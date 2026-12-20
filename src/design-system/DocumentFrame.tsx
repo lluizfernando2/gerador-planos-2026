@@ -11,6 +11,7 @@ import {
   FileSpreadsheet, 
   Check 
 } from 'lucide-react';
+import { sanitizePreviewHtml } from '../lib/sanitizePreviewHtml';
 
 export interface DocumentFrameProps {
   htmlContent: string;
@@ -22,6 +23,7 @@ export interface DocumentFrameProps {
   onDownloadHtml: () => void;
   onPrintPdf: () => void;
   onWeekTriggerClick?: (weekIdx: number) => void;
+  onSaveGoogleDocs?: () => void;
 }
 
 export const DocumentFrame: React.FC<DocumentFrameProps> = ({
@@ -33,7 +35,8 @@ export const DocumentFrame: React.FC<DocumentFrameProps> = ({
   onDownloadDoc,
   onDownloadHtml,
   onPrintPdf,
-  onWeekTriggerClick
+  onWeekTriggerClick,
+  onSaveGoogleDocs
 }) => {
   const [zoomLevel, setZoomLevel] = useState(100);
 
@@ -118,6 +121,17 @@ export const DocumentFrame: React.FC<DocumentFrameProps> = ({
             <Printer className="w-3.5 h-3.5 text-amber-300" />
             <span>Imprimir / PDF</span>
           </button>
+
+          {onSaveGoogleDocs && (
+            <button
+              onClick={onSaveGoogleDocs}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              title="Salvar direto no Google Docs com formatação"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-amber-200" />
+              <span>Salvar no Google Docs</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -163,7 +177,7 @@ export const DocumentFrame: React.FC<DocumentFrameProps> = ({
             `}</style>
             <div
               id="output-document"
-              dangerouslySetInnerHTML={{ __html: htmlContent }}
+              dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(htmlContent) }}
               onClick={(e) => {
                 const target = e.target as HTMLElement;
                 const trigger = target.closest('.gemini-prompt-trigger');

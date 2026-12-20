@@ -1,6 +1,29 @@
 import { LOGO_SP_BASE64 } from '../data/logoSp';
+import {
+  getBimestreDateRange as getCalendarBimestreDateRange,
+  getWeeksForBimestre as getCalendarWeeksForBimestre,
+} from '../features/calendar/academicCalendar';
+import { AcademicYear } from '../types';
+import { sanitizePreviewHtml } from './sanitizePreviewHtml';
 
-export function getWeeksForBimestre(bimestre: string) {
+function escapeHtml(value: unknown): string {
+  if (value == null) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function getWeeksForBimestre(bimestre: string, year: AcademicYear = '2026') {
+  if (year === '2027') {
+    return getCalendarWeeksForBimestre(bimestre, '2027').map((w) => ({
+      num: w.num,
+      period: w.period,
+      holiday: w.holiday || '',
+    }));
+  }
   if (bimestre === '1º Bimestre') {
     return [
       { num: 1, period: "02 a 06/02/2026", holiday: "" },
@@ -59,8 +82,8 @@ export function getWeeksForBimestre(bimestre: string) {
   ];
 }
 
-export function getWeekPeriod(bimestre: string, weekIndex: number) {
-  const weeks = getWeeksForBimestre(bimestre);
+export function getWeekPeriod(bimestre: string, weekIndex: number, year: AcademicYear = '2026') {
+  const weeks = getWeeksForBimestre(bimestre, year);
   const w = weeks[weekIndex];
   if (!w) return '';
   if (w.holiday) {
@@ -112,7 +135,8 @@ export const getVerificationStrategy = (weekContentLower: string, estrategiaSele
 
 export function sanitizeHtmlForExport(html: string): string {
   if (!html) return '';
-  return html
+  const safeHtml = sanitizePreviewHtml(html);
+  return safeHtml
     .replace(/<button[^>]*class="[^"]*gemini-prompt-trigger[^"]*"[^>]*>[\s\S]*?<\/button>/gi, '<span style="float: right; font-size: 8.5pt; font-weight: bold; color: #166534; background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 2px 6px; border-radius: 4px;">🎁 Bônus: Prompt Gemini Incluído</span>')
     .replace(/<button[^>]*data-week-idx="[^"]*"[^>]*>[\s\S]*?<\/button>/gi, '<span style="float: right; font-size: 8.5pt; font-weight: bold; color: #166534; background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 2px 6px; border-radius: 4px;">🎁 Bônus: Prompt Gemini Incluído</span>');
 }
@@ -130,13 +154,14 @@ export function buildDocumentHTML(
   bimestre: string,
   semanas: any[],
   _trabalhosDate?: string,
-  _avaliacoesDate?: string
+  _avaliacoesDate?: string,
+  academicYear: AcademicYear = '2026'
 ) {
   // Extract unique AEs for the global AEs block from week list and lessons
   const globalAEs: string[] = [];
   semanas.forEach(s => {
     if (s.ae) {
-      const matches = s.ae.matchAll(/<li>(.*?)<\/li>/g);
+      const matches = String(s.ae).matchAll(/<li>(.*?)<\/li>/g);
       for (const match of matches) {
         const text = match[1]
           .replace(/<[^>]*>/g, '')
@@ -173,17 +198,25 @@ export function buildDocumentHTML(
   });
 
   const getBimestreDateRange = (bim: string) => {
+    if (academicYear === '2027') {
+      return getCalendarBimestreDateRange(bim, '2027');
+    }
     if (bim === '1º Bimestre') return '1º (02/02 a 10/04/2026)';
     if (bim === '2º Bimestre') return '2º (23/04 a 08/07/2026)';
     if (bim === '3º Bimestre') return '3º (24/07 a 02/10/2026)';
     return '4º (05/10 a 18/12/2026)';
   };
 
-  const tableRows = semanas.map((s, idx) => {
-    // Standardize all subjects, including diversificadas, to use the official 2-column template
-    const isDiversificada = false;
+  const safeEscolaUpper = escapeHtml(String(escola || '').toUpperCase());
+  const safeDocenteUpper = escapeHtml(String(docente || '').toUpperCase());
+  const safeSegmentoUpper = escapeHtml(String(segmento || '').toUpperCase());
+  const safeComponenteUpper = escapeHtml(String(componente || '').toUpperCase());
+  const safeSerieUpper = escapeHtml(String(serie || '').toUpperCase());
+  const safeBimestreRange = escapeHtml(getBimestreDateRange(bimestre));
+  const safeAcademicYear = escapeHtml(academicYear);
 
-    const cleanConteudos = (s.conteudos || '')
+  const tableRows = semanas.map((s, idx) => {
+    const cleanConteudos = String(s.conteudos || '')
       .replace(/atividade\s+verificadora(\s+de\s+aprendizagem)?/gi, '')
       .replace(/Atividade\s+Verificadora(\s+de\s+Aprendizagem)?/gi, '')
       .replace(/<\/?li>\s*<\/?li>/gi, '')
@@ -191,6 +224,14 @@ export function buildDocumentHTML(
       .trim();
 
     const estrategiaVerificacaoTexto = s.estrategia_verificacao || getVerificationStrategy(cleanConteudos ? cleanConteudos.toLowerCase() : '', s.estrategia || '', idx);
+    const safePeriodo = escapeHtml(s.periodo || '');
+    const safeAulasEscopo = escapeHtml(s.aulas_escopo || '');
+    const safeAeHtml = sanitizePreviewHtml(String(s.ae || ''));
+    const safeBloomHtml = sanitizePreviewHtml(String(s.acoes_bloom || ''));
+    const safeConteudosHtml = sanitizePreviewHtml(cleanConteudos || '');
+    const safeEstrategiaHtml = sanitizePreviewHtml(String(s.estrategia || ''));
+    const safeVerificacao = escapeHtml(estrategiaVerificacaoTexto);
+    const safeAvaliacaoHtml = sanitizePreviewHtml(String(s.avaliacao || ''));
 
     // Standard official 2-column table template
     return `
@@ -210,10 +251,10 @@ export function buildDocumentHTML(
           <!-- Row 2: Período e Aula(s) material digital (fundo branco) -->
           <tr>
             <td width="50%" style="border: 1pt solid black; padding: 5pt 8pt; background-color: #ffffff; color: black; font-weight: bold; font-size: 11pt; line-height: 1.15; width: 50%; word-wrap: break-word;">
-              <strong>Período: ${s.periodo}</strong>
+              <strong>Período: ${safePeriodo}</strong>
             </td>
             <td width="50%" style="border: 1pt solid black; padding: 5pt 8pt; background-color: #ffffff; color: black; font-weight: bold; font-size: 11pt; line-height: 1.15; width: 50%; word-wrap: break-word;">
-              <strong>Aula(s) material digital: ${s.aulas_escopo}</strong>
+              <strong>Aula(s) material digital: ${safeAulasEscopo}</strong>
             </td>
           </tr>
           <!-- Black divider row -->
@@ -233,10 +274,10 @@ export function buildDocumentHTML(
           <!-- Row 3 Content -->
           <tr>
             <td width="50%" style="border: 1pt solid black; padding: 6pt; vertical-align: top; text-align: justify; font-size: 11pt; line-height: 1.2; width: 50%; word-wrap: break-word;">
-              ${s.ae || ''}
+              ${safeAeHtml}
             </td>
             <td width="50%" style="border: 1pt solid black; padding: 6pt; vertical-align: top; text-align: justify; font-size: 11pt; line-height: 1.2; width: 50%; word-wrap: break-word;">
-              ${s.acoes_bloom || ''}
+              ${safeBloomHtml}
             </td>
           </tr>
 
@@ -252,10 +293,10 @@ export function buildDocumentHTML(
           <!-- Row 4 Content -->
           <tr>
             <td width="50%" style="border: 1pt solid black; padding: 6pt; vertical-align: top; text-align: justify; font-size: 11pt; line-height: 1.2; width: 50%; word-wrap: break-word;">
-              ${cleanConteudos || ''}
+              ${safeConteudosHtml}
             </td>
             <td width="50%" style="border: 1pt solid black; padding: 6pt; vertical-align: top; text-align: justify; font-size: 11pt; line-height: 1.2; width: 50%; word-wrap: break-word;">
-              ${s.estrategia || ''}
+              ${safeEstrategiaHtml}
             </td>
           </tr>
 
@@ -271,10 +312,10 @@ export function buildDocumentHTML(
           <!-- Row 5 Content -->
           <tr>
             <td width="50%" style="border: 1pt solid black; padding: 6pt; vertical-align: top; text-align: justify; font-size: 11pt; line-height: 1.2; width: 50%; word-wrap: break-word;">
-              ${estrategiaVerificacaoTexto}
+              ${safeVerificacao}
             </td>
             <td width="50%" style="border: 1pt solid black; padding: 6pt; vertical-align: top; text-align: justify; font-size: 11pt; line-height: 1.2; width: 50%; word-wrap: break-word;">
-              ${s.avaliacao || ''}
+              ${safeAvaliacaoHtml}
             </td>
           </tr>
         </tbody>
@@ -297,7 +338,7 @@ export function buildDocumentHTML(
                 SECRETARIA DE ESTADO DA EDUCAÇÃO DE SÃO PAULO – DIRETORIA DE ENSINO
               </div>
               <div style="font-size: 10.5pt; font-weight: bold; line-height: 1.15; margin-top: 2pt; text-transform: uppercase; color: black; font-family: Cambria, Georgia, serif;">
-                ${escola.toUpperCase() || 'E.E. NOME DA UNIDADE ESCOLAR'}
+                ${safeEscolaUpper || 'E.E. NOME DA UNIDADE ESCOLAR'}
               </div>
               <div style="font-size: 8.5pt; color: black; line-height: 1.15; margin-top: 2pt; font-family: Cambria, Georgia, serif;">
                 DIRETORIA DE ENSINO / UNIDADE REGIONAL DE ENSINO - SÃO PAULO
@@ -314,7 +355,7 @@ export function buildDocumentHTML(
           <tbody>
             <tr>
               <td colspan="3" style="border: 1pt solid black; padding: 5pt; text-align: center; font-weight: bold; font-size: 11pt; background-color: #ffc000; color: black; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                ${escola.toUpperCase() || 'E.E. NOME DA UNIDADE ESCOLAR'}
+                ${safeEscolaUpper || 'E.E. NOME DA UNIDADE ESCOLAR'}
               </td>
             </tr>
             <tr>
@@ -324,26 +365,26 @@ export function buildDocumentHTML(
             </tr>
             <tr>
               <td style="border: 1pt solid black; padding: 5pt; text-align: left; width: 50%; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                <strong>Curso:</strong> ${segmento.toUpperCase()}
+                <strong>Curso:</strong> ${safeSegmentoUpper}
               </td>
               <td style="border: 1pt solid black; padding: 5pt; text-align: left; width: 50%; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;" colspan="2">
-                <strong>Componente Curricular:</strong> ${componente.toUpperCase()}
+                <strong>Componente Curricular:</strong> ${safeComponenteUpper}
               </td>
             </tr>
             <tr>
               <td style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                <strong>Docente:</strong> ${docente.toUpperCase() || 'DOCENTE RESPONSÁVEL'}
+                <strong>Docente:</strong> ${safeDocenteUpper || 'DOCENTE RESPONSÁVEL'}
               </td>
               <td style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                <strong>Ano Letivo:</strong> 2026
+                <strong>Ano Letivo:</strong> ${safeAcademicYear}
               </td>
               <td style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                <strong>Bimestre:</strong> ${getBimestreDateRange(bimestre)}
+                <strong>Bimestre:</strong> ${safeBimestreRange}
               </td>
             </tr>
             <tr>
               <td colspan="2" style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                <strong>Ano/Série:</strong> ${serie.toUpperCase()}
+                <strong>Ano/Série:</strong> ${safeSerieUpper}
               </td>
               <td style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
               </td>
@@ -351,7 +392,34 @@ export function buildDocumentHTML(
             <tr>
               <td colspan="3" style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; line-height: 1.25; font-size: 11pt; font-family: Cambria, 'Cambria Math', Georgia, serif;">
                 <strong>Datas:</strong><br />
-                ${bimestre === '1º Bimestre' ? `
+                ${academicYear === '2027' ? (
+                  bimestre === '1º Bimestre' ? `
+                  11 semanas (11/02/2027 a 23/04/2027)<br />
+                  FERIADOS E PONTO FACULTATIVO: 26/03/2027 (Sexta-feira Santa); 21/04/2027 (Tiradentes)<br />
+                  PROVA PAULISTA 1º BIMESTRE (Previsão): 05 a 09/04/2027<br />
+                  RECUPERAÇÃO E CONSOLIDAÇÃO: 12 a 23/04/2027
+                ` : bimestre === '2º Bimestre' ? `
+                  11 semanas (26/04/2027 a 06/07/2027)<br />
+                  FERIADOS E PONTO FACULTATIVO: 01/05/2027 (Dia do Trabalho); 27/05/2027 (Corpus Christi)<br />
+                  PROVA PAULISTA 2º BIMESTRE (Previsão): 21 a 25/06/2027<br />
+                  RECUPERAÇÃO E FECHAMENTO: 28/06 a 06/07/2027
+                ` : bimestre === '4º Bimestre' ? `
+                  12 semanas (06/10/2027 a 22/12/2027)<br />
+                  12/10/2027 = Feriado Nacional (N. Sra. Aparecida)<br />
+                  15/10/2027 = Feriado Escolar (Dia do Professor)<br />
+                  02/11/2027 = Feriado Nacional (Finados)<br />
+                  15/11/2027 = Feriado Nacional (Proclamação da República)<br />
+                  22 a 26/11/2027 = Avaliações Externas / SARESP e Provão Paulista (Previsão)<br />
+                  06 a 17/12/2027 = Recuperação Intensiva e Recuperação Final SEDUC<br />
+                  20 a 22/12/2027 = Conselho de Classe Final e Encerramento do Ano Letivo (22/12/2027)
+                ` : `
+                  11 semanas (26/07/2027 a 05/10/2027)<br />
+                  FERIADOS E PONTO FACULTATIVO: 07/09/2027 (Independência do Brasil)<br />
+                  RECUPERAÇÃO E APROFUNDAMENTO: 26 a 30/07/2027<br />
+                  PROVA PAULISTA 3º BIMESTRE (Previsão): 20 a 24/09/2027<br />
+                  DEVOLUTIVA E FECHAMENTO: 27/09 a 05/10/2027
+                `
+                ) : (bimestre === '1º Bimestre' ? `
                   FERIADOS E PONTO FACULTATIVO: 17/02/2026; 03/04/2026<br />
                   OMASP: 09 a 13/03/2026<br />
                   PROVA PAULISTA 1º BIMESTRE: 23 a 27/03/2026
@@ -386,7 +454,7 @@ export function buildDocumentHTML(
                   PROVA DE RECUPERAÇÃO: 03 a 07/08/2026<br />
                   OLISP: 24 a 28/08/2026<br />
                   PROVA PAULISTA 3º BIMESTRE: 21 a 25/09/2026
-                `}
+                `)}
               </td>
             </tr>
           </tbody>
@@ -406,7 +474,7 @@ export function buildDocumentHTML(
           <tr>
             <td style="border: 1pt solid black; padding: 6pt; vertical-align: top;">
               <strong style="color: #002060; font-size: 11pt; display: block; margin-bottom: 4pt;">APRENDIZAGENS ESSENCIAIS (AE) DO BIMESTRE:</strong>
-              ${globalAEs.length > 0 ? `<ul style="margin: 0; padding-left: 15pt;">` + globalAEs.map(ae => `<li style="margin-bottom: 3pt; text-align: justify;">${ae}</li>`).join('') + `</ul>` : '<p style="margin: 0;">Conforme detalhado no cronograma semanal.</p>'}
+              ${globalAEs.length > 0 ? `<ul style="margin: 0; padding-left: 15pt;">` + globalAEs.map(ae => `<li style="margin-bottom: 3pt; text-align: justify;">${escapeHtml(ae)}</li>`).join('') + `</ul>` : '<p style="margin: 0;">Conforme detalhado no cronograma semanal.</p>'}
             </td>
           </tr>
         </table>
@@ -444,7 +512,7 @@ export function buildDocumentHTML(
           <tr>
             <td style="width: 50%; border: 1pt solid black; padding: 8pt 6pt; vertical-align: top; text-align: justify; background-color: white; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
               <p style="margin: 0 0 4pt 0; text-align: justify; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;"><strong>A-</strong> Aula expositiva com discussão pautada no material digital;</p>
-              <p style="margin: 0 0 4pt 0; text-align: justify; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;"><strong>B-</strong> Aula de estudo directed pautada no recurso do material impresso;</p>
+              <p style="margin: 0 0 4pt 0; text-align: justify; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;"><strong>B-</strong> Aula de estudo dirigido pautada no recurso do material impresso;</p>
               <p style="margin: 0 0 4pt 0; text-align: justify; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;"><strong>C-</strong> Estudo dirigido;</p>
               <p style="margin: 0 0 4pt 0; text-align: justify; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;"><strong>D-</strong> Estudo de caso (análise criteriosa e minuciosa de uma situação)</p>
               <p style="margin: 0 0 4pt 0; text-align: justify; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;"><strong>E-</strong> Aprendizagem baseada em problemas;</p>

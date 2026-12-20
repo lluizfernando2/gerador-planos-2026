@@ -246,7 +246,7 @@ Por favor, gere o material completo estruturado para cópia direta!`;
       return ['Matemática', 'Língua Portuguesa', 'Física', 'Química', 'Biologia', 'História', 'Geografia', 'Filosofia', 'Sociologia', 'Língua Inglesa', 'Educação Física', 'Arte'];
     }
     if (segment === 'Parte Diversificada') {
-      return ['Projeto de Vida', 'Tecnologia e Inovação', 'Orientação de Estudos - Matemática', 'Orientação de Estudos - Português', 'Redação e leitura', 'Educação Financeira'];
+      return ['Projeto de Vida', 'Tecnologia e Inovação', 'Orientação de Estudos - Matemática', 'Orientação de Estudos - Português', 'Redação e Leitura', 'Educação Financeira'];
     }
     if (segment === 'Itinerários Formativos') {
       return [
@@ -552,7 +552,7 @@ Por favor, gere o material completo estruturado para cópia direta!`;
     });
 
     return res;
-  }, [segment, filteredDiversificadaItems, items, searchTerm, gradeFilter, bimestreFilter, subject, selectedSegment, showOnlyActivePlanSkills, activePlanSkillsMapping]);
+  }, [segment, filteredDiversificadaItems, filteredTecnicoItems, items, searchTerm, gradeFilter, bimestreFilter, subject, selectedSegment, showOnlyActivePlanSkills, activePlanSkillsMapping]);
 
   const totalSubjectItems = useMemo(() => {
     if (segment === 'Parte Diversificada') {
@@ -998,7 +998,7 @@ Por favor, gere o material completo estruturado para cópia direta!`;
                 <td className="px-5 py-4 align-top space-y-1">
                   <span className="block text-[10px] font-bold text-rose-400 uppercase tracking-wider mb-1">Obras Adotadas</span>
                   <div className="space-y-1">
-                    {item.sugestoes.map((sug: string, idx: number) => (
+                    {(item.sugestoes || []).map((sug: string, idx: number) => (
                       <div key={idx} className="text-xs text-gray-700 bg-rose-50/20 px-2 py-1 rounded border border-rose-100/10 line-clamp-1">
                         📖 {sug}
                       </div>

@@ -18,6 +18,7 @@ import {
   Share2
 } from 'lucide-react';
 import { MarginSettings, PlanFormat, WeekPlan } from '../types';
+import { sanitizePreviewHtml } from '../lib/sanitizePreviewHtml';
 
 interface DocumentPreviewProps {
   isGeneratingPlan: boolean;
@@ -31,6 +32,8 @@ interface DocumentPreviewProps {
   onDownloadHtml: () => void;
   onPrintPdf: () => void;
   onOpenGeminiPrompt: (data: any) => void;
+  onSaveGoogleDocs?: () => void;
+  onNotify?: (message: string, isError?: boolean) => void;
 }
 
 export default function DocumentPreview({
@@ -44,7 +47,9 @@ export default function DocumentPreview({
   onDownloadWord,
   onDownloadHtml,
   onPrintPdf,
-  onOpenGeminiPrompt
+  onOpenGeminiPrompt,
+  onSaveGoogleDocs,
+  onNotify
 }: DocumentPreviewProps) {
   const [zoomLevel, setZoomLevel] = useState<number>(100);
   const [fitMode, setFitMode] = useState<'page' | 'width'>('page');
@@ -185,9 +190,15 @@ export default function DocumentPreview({
                   title: 'Plano de Ensino 2026',
                   text: 'Confira meu Plano de Ensino gerado!',
                   url: window.location.href,
-                }).catch(console.error);
+                }).catch(() => undefined);
+              } else if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(window.location.href).then(() => {
+                  onNotify?.('Link copiado para a área de transferência!');
+                }).catch(() => {
+                  onNotify?.('Compartilhamento direto indisponível neste navegador.', true);
+                });
               } else {
-                alert("Compartilhamento não suportado neste navegador.");
+                onNotify?.('Compartilhamento direto indisponível neste navegador.', true);
               }
             }}
             className="flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition shadow-2xs cursor-pointer"
@@ -238,6 +249,19 @@ export default function DocumentPreview({
                   <span>Imprimir / Salvar PDF</span>
                 </button>
 
+                {onSaveGoogleDocs && (
+                  <button
+                    onClick={() => {
+                      onSaveGoogleDocs();
+                      setIsExportMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition text-left cursor-pointer"
+                  >
+                    <ExternalLink className="w-4 h-4 text-amber-600" />
+                    <span>Salvar no Google Docs</span>
+                  </button>
+                )}
+
                 <div className="h-px bg-slate-200 dark:bg-slate-800 my-1"></div>
 
                 <button
@@ -282,7 +306,7 @@ export default function DocumentPreview({
         >
           <div
             id="output-document"
-            dangerouslySetInnerHTML={{ __html: generatedDocHtml }}
+            dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(generatedDocHtml) }}
           />
         </div>
       </div>

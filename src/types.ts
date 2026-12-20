@@ -1,8 +1,11 @@
+export type AcademicYear = '2026' | '2027';
+
 export interface CurriculumItem {
   id: string;
   ano: string;
   bimestre: string;
   aula: string;
+  anoLetivo?: AcademicYear;
   titulo?: string;
   conteudo?: string;
   objetivos?: string;

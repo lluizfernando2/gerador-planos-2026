@@ -4,7 +4,7 @@ export interface PlanningIdentification {
   schoolName: string;
   docenteName: string;
   segment: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO';
-  subjectCategory: 'FGB' | 'DIVERSIFACADA' | 'ITINERARIOS' | 'TECNICO';
+  subjectCategory: 'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO';
 }
 
 export interface PlanningCurriculumContext {
@@ -56,10 +56,10 @@ export function createEmptyPlanningDraft(): PlanningDraft {
     weeklyAllocations: {},
     planFormat: 'campinas-leste',
     marginSettings: {
-      top: 15,
-      bottom: 15,
-      left: 15,
-      right: 15,
+      top: 1.27,
+      bottom: 1.27,
+      left: 1.27,
+      right: 1.27,
     },
     trabalhosDate: '18 a 22/05/2026',
     avaliacoesDate: '15 a 19/06/2026',

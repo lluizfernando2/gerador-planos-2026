@@ -1,8 +1,10 @@
 import { User } from 'firebase/auth';
-import { 
-  googleSignIn, 
-  logoutUser, 
-  initAuth
+import {
+  googleSignIn,
+  logoutUser,
+  initAuth,
+  getGoogleAccessToken,
+  ensureGoogleWorkspaceToken,
 } from '../../lib/firebase';
 
 export interface AuthState {
@@ -25,7 +27,7 @@ export class AuthService {
       (user: User) => {
         this.currentState = {
           user,
-          accessToken: null,
+          accessToken: getGoogleAccessToken(),
           isAuthenticated: true,
         };
         this.notifyListeners();
@@ -50,15 +52,27 @@ export class AuthService {
   }
 
   public getAccessToken(): string | null {
-    return this.currentState.accessToken;
+    return getGoogleAccessToken() || this.currentState.accessToken;
   }
 
-  public async loginWithGoogle(): Promise<{ user: User } | null> {
+  public async ensureWorkspaceAccessToken(): Promise<string | null> {
+    const token = await ensureGoogleWorkspaceToken();
+    if (token && this.currentState.user) {
+      this.currentState = {
+        ...this.currentState,
+        accessToken: token,
+      };
+      this.notifyListeners();
+    }
+    return token;
+  }
+
+  public async loginWithGoogle(): Promise<{ user: User; accessToken?: string | null } | null> {
     const result = await googleSignIn();
     if (result && result.user) {
       this.currentState = {
         user: result.user,
-        accessToken: null,
+        accessToken: result.accessToken ?? getGoogleAccessToken(),
         isAuthenticated: true,
       };
       this.notifyListeners();

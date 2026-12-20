@@ -1,4 +1,4 @@
-import { MarginSettings, PlanFormat, WeekPlan } from '../../types';
+import { AcademicYear, MarginSettings, PlanFormat, WeekPlan } from '../../types';
 import { buildAvaEfapeDocumentHTML } from '../../data/subjectMappings';
 import { buildDocumentHTML, sanitizeHtmlForExport } from '../../lib/documentGenerator';
 import { PlanningToDocumentAdapter } from './adapter/PlanningToDocumentAdapter';
@@ -18,6 +18,7 @@ export interface DocumentModelData {
   avaliacoesDate?: string;
   format: PlanFormat;
   margins: MarginSettings;
+  academicYear?: AcademicYear;
 }
 
 export interface IDocumentRenderer {
@@ -27,6 +28,7 @@ export interface IDocumentRenderer {
 
 export class HtmlDocumentRenderer implements IDocumentRenderer {
   renderHtml(model: DocumentModelData): string {
+    const year: AcademicYear = model.academicYear || '2026';
     if (model.format === 'ava-efape') {
       return buildAvaEfapeDocumentHTML(
         model.escola,
@@ -38,7 +40,8 @@ export class HtmlDocumentRenderer implements IDocumentRenderer {
         [],
         model.semanas,
         model.trabalhosDate || '',
-        model.avaliacoesDate || ''
+        model.avaliacoesDate || '',
+        year
       );
     }
 
@@ -51,7 +54,8 @@ export class HtmlDocumentRenderer implements IDocumentRenderer {
       model.bimestre,
       model.semanas,
       model.trabalhosDate,
-      model.avaliacoesDate
+      model.avaliacoesDate,
+      year
     );
   }
 
@@ -127,11 +131,13 @@ export class DocxDocumentEngine {
    */
   public buildWordDownloadBlob(model: DocumentModelData): Blob {
     const cleanDocHtml = this.generateExportableHtml(model);
-    const m = model.margins || { top: 15, bottom: 15, left: 15, right: 15 };
-    const marginTopCm = (m.top / 10).toFixed(2);
-    const marginBottomCm = (m.bottom / 10).toFixed(2);
-    const marginLeftCm = (m.left / 10).toFixed(2);
-    const marginRightCm = (m.right / 10).toFixed(2);
+    const m = model.margins || { top: 1.27, bottom: 1.27, left: 1.27, right: 1.27 };
+    const formatCm = (val: number | undefined, fallback = 1.27) =>
+      (typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : fallback).toFixed(2);
+    const marginTopCm = formatCm(m.top);
+    const marginBottomCm = formatCm(m.bottom);
+    const marginLeftCm = formatCm(m.left);
+    const marginRightCm = formatCm(m.right);
 
     const isEfape = model.format === 'ava-efape';
     const dynamicStyle = isEfape ? `

@@ -1,27 +1,122 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
       return request.auth != null;
     }
 
-    function owner(uid) {
-      return signedIn() && request.auth.uid == uid;
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['userId', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'email', 'displayName', 'updatedAt'])
+        && data.userId is string
+        && data.userId == request.auth.uid
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.email is string
+        && data.email.size() <= 254
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 150))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserPlan(data) {
+      return data.keys().hasAll(['userId', 'title', 'subject', 'grade', 'data', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'subject', 'grade', 'bimester', 'data', 'createdAt', 'updatedAt'])
+        && data.userId is string
+        && data.userId == request.auth.uid
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.subject is string
+        && data.subject.size() >= 1
+        && data.subject.size() <= 100
+        && data.grade is string
+        && data.grade.size() >= 1
+        && data.grade.size() <= 100
+        && (!('bimester' in data) || (data.bimester is string && data.bimester.size() <= 100))
+        && data.data is map
+        && data.data.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['userId', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'escola', 'docente', 'componente', 'serie', 'updatedAt'])
+        && data.userId is string
+        && data.userId == request.auth.uid
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && (!('escola' in data) || (data.escola is string && data.escola.size() <= 200))
+        && (!('docente' in data) || (data.docente is string && data.docente.size() <= 200))
+        && (!('componente' in data) || (data.componente is string && data.componente.size() <= 120))
+        && (!('serie' in data) || (data.serie is string && data.serie.size() <= 80))
+        && data.updatedAt == request.time;
     }
 
     match /users/{uid} {
-      allow read, write: if owner(uid);
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(uid) && request.auth.uid == uid && isValidUser(incoming());
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUser(incoming())
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(uid) && request.auth.uid == uid;
     }
 
-    match /user_plans/{id} {
-      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
-      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
-      allow update: if signedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+    match /user_plans/{planId} {
+      allow get: if isSignedIn() && isValidId(planId) && (resource == null || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(planId)
+        && isValidUserPlan(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(planId)
+        && existing().userId == request.auth.uid
+        && isValidUserPlan(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'grade', 'bimester', 'data', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(planId) && existing().userId == request.auth.uid;
     }
 
-    match /user_settings/{id} {
-      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
-      allow read, update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+    match /user_settings/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid && (resource == null || existing().userId == request.auth.uid);
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(uid) && request.auth.uid == uid && isValidUserSettings(incoming());
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && existing().userId == request.auth.uid
+        && isValidUserSettings(incoming())
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['escola', 'docente', 'componente', 'serie', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(uid) && request.auth.uid == uid && existing().userId == request.auth.uid;
     }
   }
 }

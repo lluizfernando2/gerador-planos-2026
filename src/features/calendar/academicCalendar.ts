@@ -1,3 +1,5 @@
+import { AcademicYear } from '../../types';
+
 export interface AssessmentEvent {
   id: string;
   name: 'Provão Paulista' | 'SARESP' | 'ENEM' | 'SAEB';
@@ -234,7 +236,48 @@ export const CALENDAR_2026_CONFIG = {
   }
 };
 
-export function getBimestreDateRange(bim: string): string {
+export const CALENDAR_2027_CONFIG = {
+  year: 2027,
+  bimesters: {
+    '1º Bimestre': {
+      rangeLabel: '1º Bimestre (11/02 a 23/04/2027)',
+      start: '11/02/2027',
+      end: '23/04/2027',
+      weeksCount: 11
+    },
+    '2º Bimestre': {
+      rangeLabel: '2º Bimestre (26/04 a 06/07/2027)',
+      start: '26/04/2027',
+      end: '06/07/2027',
+      weeksCount: 11
+    },
+    '3º Bimestre': {
+      rangeLabel: '3º Bimestre (26/07 a 05/10/2027)',
+      start: '26/07/2027',
+      end: '05/10/2027',
+      weeksCount: 11
+    },
+    '4º Bimestre': {
+      rangeLabel: '4º Bimestre (06/10 a 22/12/2027)',
+      start: '06/10/2027',
+      end: '22/12/2027',
+      weeksCount: 12
+    }
+  }
+};
+
+export function getCalendarConfig(year: AcademicYear = '2026') {
+  return year === '2027' ? CALENDAR_2027_CONFIG : CALENDAR_2026_CONFIG;
+}
+
+export function getBimestreDateRange(bim: string, year: AcademicYear = '2026'): string {
+  if (year === '2027') {
+    if (bim === '1º Bimestre') return '1º (11/02 a 23/04/2027)';
+    if (bim === '2º Bimestre') return '2º (26/04 a 06/07/2027)';
+    if (bim === '3º Bimestre') return '3º (26/07 a 05/10/2027)';
+    if (bim === '4º Bimestre') return '4º (06/10 a 22/12/2027)';
+    return bim;
+  }
   if (bim === '1º Bimestre') return '1º (02/02 a 10/04/2026)';
   if (bim === '2º Bimestre') return '2º (23/04 a 08/07/2026)';
   if (bim === '3º Bimestre') return '3º (24/07 a 02/10/2026)';
@@ -242,7 +285,141 @@ export function getBimestreDateRange(bim: string): string {
   return bim;
 }
 
-export function getWeeksForBimestre(bimestre: string): WeekCalendarInfo[] {
+function getWeeksForBimestre2027(bimestre: string): WeekCalendarInfo[] {
+  if (bimestre === '1º Bimestre') {
+    return [
+      { num: 1, period: "11/02 a 12/02/2027", holiday: "" },
+      { num: 2, period: "15/02 a 19/02/2027", holiday: "" },
+      { num: 3, period: "22/02 a 26/02/2027", holiday: "" },
+      { num: 4, period: "01/03 a 05/03/2027", holiday: "" },
+      { num: 5, period: "08/03 a 12/03/2027", holiday: "" },
+      { num: 6, period: "15/03 a 19/03/2027", holiday: "" },
+      { num: 7, period: "22/03 a 26/03/2027", holiday: "Feriado: 26/03 - Sexta-feira Santa" },
+      { num: 8, period: "29/03 a 02/04/2027", holiday: "" },
+      { num: 9, period: "05/04 a 09/04/2027", holiday: "Revisão / Prova Paulista" },
+      { num: 10, period: "12/04 a 16/04/2027", holiday: "Recuperação" },
+      { num: 11, period: "19/04 a 23/04/2027", holiday: "Feriado: 21/04 - Tiradentes; Consolidação" }
+    ];
+  }
+  if (bimestre === '2º Bimestre') {
+    return [
+      { num: 1, period: "26/04 a 30/04/2027", holiday: "" },
+      { num: 2, period: "03/05 a 07/05/2027", holiday: "" },
+      { num: 3, period: "10/05 a 14/05/2027", holiday: "" },
+      { num: 4, period: "17/05 a 21/05/2027", holiday: "" },
+      { num: 5, period: "24/05 a 28/05/2027", holiday: "Feriado: 27/05 - Corpus Christi" },
+      { num: 6, period: "31/05 a 04/06/2027", holiday: "" },
+      { num: 7, period: "07/06 a 11/06/2027", holiday: "" },
+      { num: 8, period: "14/06 a 18/06/2027", holiday: "" },
+      { num: 9, period: "21/06 a 25/06/2027", holiday: "Prova Paulista" },
+      { num: 10, period: "28/06 a 02/07/2027", holiday: "Recuperação" },
+      { num: 11, period: "05/07 a 06/07/2027", holiday: "Consolidação e Fechamento" }
+    ];
+  }
+  if (bimestre === '3º Bimestre') {
+    return [
+      { num: 1, period: "26/07 a 30/07/2027", holiday: "" },
+      { num: 2, period: "02/08 a 06/08/2027", holiday: "" },
+      { num: 3, period: "09/08 a 13/08/2027", holiday: "" },
+      { num: 4, period: "16/08 a 20/08/2027", holiday: "" },
+      { num: 5, period: "23/08 a 27/08/2027", holiday: "" },
+      { num: 6, period: "30/08 a 03/09/2027", holiday: "" },
+      { num: 7, period: "06/09 a 10/09/2027", holiday: "Feriado: 07/09 - Independência do Brasil" },
+      { num: 8, period: "13/09 a 17/09/2027", holiday: "Revisão e Preparatório" },
+      { num: 9, period: "20/09 a 24/09/2027", holiday: "PROVA PAULISTA 3º BIMESTRE" },
+      { num: 10, period: "27/09 a 01/10/2027", holiday: "Recuperação e Devolutiva" },
+      { num: 11, period: "04/10 a 05/10/2027", holiday: "Consolidação e Fechamento" }
+    ];
+  }
+  // 4º Bimestre 2027 (06/10/2027 a 22/12/2027 - 12 semanas)
+  return [
+    {
+      num: 1,
+      period: "06/10 a 08/10/2027",
+      holiday: "",
+      operationalNotice: "Início do 4º Bimestre (06/10/2027) e desenvolvimento regular de habilidades."
+    },
+    {
+      num: 2,
+      period: "11/10 a 15/10/2027",
+      holiday: "12/10 = Feriado Nacional (N. Sra. Aparecida) | 15/10 = Feriado Escolar (Dia do Professor)",
+      events: ["12/10: Feriado Nacional (N. Sra. Aparecida)", "15/10: Feriado Escolar (Dia do Professor)"],
+      operationalNotice: "12/10 Feriado Nacional; 15/10 Feriado Escolar (Dia do Professor)."
+    },
+    {
+      num: 3,
+      period: "18/10 a 22/10/2027",
+      holiday: "",
+      operationalNotice: "Desenvolvimento curricular regular e consolidação."
+    },
+    {
+      num: 4,
+      period: "25/10 a 29/10/2027",
+      holiday: "",
+      operationalNotice: "Desenvolvimento curricular e acompanhamento de aprendizagem."
+    },
+    {
+      num: 5,
+      period: "01/11 a 05/11/2027",
+      holiday: "02/11 = Feriado Nacional (Finados)",
+      events: ["02/11: Feriado Nacional (Finados)"],
+      operationalNotice: "Feriado Nacional de Finados em 02/11/2027."
+    },
+    {
+      num: 6,
+      period: "08/11 a 12/11/2027",
+      holiday: "",
+      operationalNotice: "Desenvolvimento curricular e preparação para avaliações externas."
+    },
+    {
+      num: 7,
+      period: "15/11 a 19/11/2027",
+      holiday: "15/11 = Feriado Nacional (Proclamação da República)",
+      events: ["15/11: Feriado Nacional (Proclamação da República)"],
+      operationalNotice: "Feriado Nacional (Proclamação da República) em 15/11/2027."
+    },
+    {
+      num: 8,
+      period: "22/11 a 26/11/2027",
+      holiday: "Avaliações Externas / SARESP e Provão Paulista",
+      events: ["Avaliações Externas / SARESP e Provão Paulista (calendário SEDUC 2027)"],
+      operationalNotice: "Semana prevista para avaliações externas (SARESP / Provão Paulista 2027)."
+    },
+    {
+      num: 9,
+      period: "29/11 a 03/12/2027",
+      holiday: "Síntese e Devolutivas Pedagógicas",
+      events: ["Síntese e Devolutivas Pedagógicas"],
+      operationalNotice: "Devolutivas pedagógicas e síntese de habilidades do 4º Bimestre."
+    },
+    {
+      num: 10,
+      period: "06/12 a 10/12/2027",
+      holiday: "Recuperação Intensiva SEDUC",
+      events: ["Recuperação Intensiva SEDUC"],
+      operationalNotice: "Recuperação Intensiva SEDUC para superação de defasagens."
+    },
+    {
+      num: 11,
+      period: "13/12 a 17/12/2027",
+      holiday: "Recuperação Final e Fechamento de Médias",
+      events: ["Recuperação Final e Fechamento de Médias"],
+      operationalNotice: "Recuperação final e fechamento de médias bimestrais e anuais."
+    },
+    {
+      num: 12,
+      period: "20/12 a 22/12/2027",
+      holiday: "Conselho de Classe Final e Encerramento do Ano Letivo (22/12/2027)",
+      events: ["20 a 22/12: Conselho de Classe Final", "22/12: Encerramento do Ano Letivo 2027"],
+      operationalNotice: "Conselho de Classe Final e Encerramento do Ano Letivo em 22/12/2027."
+    }
+  ];
+}
+
+export function getWeeksForBimestre(bimestre: string, year: AcademicYear = '2026'): WeekCalendarInfo[] {
+  if (year === '2027') {
+    return getWeeksForBimestre2027(bimestre);
+  }
   if (bimestre === '1º Bimestre') {
     return [
       { num: 1, period: "02 a 06/02/2026", holiday: "" },
@@ -365,8 +542,8 @@ export function getWeeksForBimestre(bimestre: string): WeekCalendarInfo[] {
   ];
 }
 
-export function getWeekPeriod(bimestre: string, weekIndex: number): string {
-  const weeks = getWeeksForBimestre(bimestre);
+export function getWeekPeriod(bimestre: string, weekIndex: number, year: AcademicYear = '2026'): string {
+  const weeks = getWeeksForBimestre(bimestre, year);
   const w = weeks[weekIndex];
   if (!w) return '';
   if (w.holiday) {

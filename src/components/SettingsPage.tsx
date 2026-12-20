@@ -159,19 +159,6 @@ export default function SettingsPage({
                 <span className="font-semibold text-emerald-600 dark:text-emerald-400">Produção Ativa (SSL)</span>
               </div>
             </div>
-
-            <div className="pt-2">
-              <a
-                href="/codigo_completo_app.pdf"
-                download="codigo_completo_app.pdf"
-                className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer text-center"
-              >
-                📄 Baixar Código Completo do App (PDF)
-              </a>
-              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5 text-center">
-                Exportação completa de todos os módulos e componentes para análise externa.
-              </p>
-            </div>
           </div>
 
         </div>

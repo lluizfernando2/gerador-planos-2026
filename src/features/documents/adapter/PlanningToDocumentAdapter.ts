@@ -9,11 +9,14 @@ export class PlanningToDocumentAdapter {
    */
   public adapt(data: DocumentModelData): DocumentModel {
     const isAvaEfape = data.format === 'ava-efape';
-    const margins = data.margins || { top: 15, bottom: 15, left: 15, right: 15 };
+    const academicYear = data.academicYear || '2026';
+    const marginsCm = data.margins || { top: 1.27, bottom: 1.27, left: 1.27, right: 1.27 };
+    const toMm = (cmVal: number | undefined, fallbackMm = 12.7) =>
+      typeof cmVal === 'number' && Number.isFinite(cmVal) && cmVal >= 0 ? Math.round(cmVal * 100) / 10 : fallbackMm;
 
     const model: DocumentModel = {
       metadata: {
-        title: `Plano de Ensino 2026 - ${data.componente}`,
+        title: `Plano de Ensino ${academicYear} - ${data.componente}`,
         docente: data.docente || 'Docente Não Informado',
         escola: data.escola || 'E.E. PROF. FRANCISCO ALVARES',
         componente: data.componente || 'Componente Curricular',
@@ -28,10 +31,10 @@ export class PlanningToDocumentAdapter {
         heightMm: 210,
         orientation: 'landscape',
         marginsMm: {
-          top: 12.7,
-          bottom: 12.7,
-          left: 12.7,
-          right: 12.7,
+          top: toMm(marginsCm.top),
+          bottom: toMm(marginsCm.bottom),
+          left: toMm(marginsCm.left),
+          right: toMm(marginsCm.right),
         },
       },
       header: {
@@ -42,7 +45,7 @@ export class PlanningToDocumentAdapter {
       },
       footer: {
         showPageNumbers: true,
-        leftText: 'Sede SP • Currículo Priorizado 2026',
+        leftText: `Sede SP • Currículo Priorizado ${academicYear}`,
         rightText: 'Documento Pedagógico Oficial',
       },
       styles: {
@@ -77,7 +80,15 @@ export class PlanningToDocumentAdapter {
       ? 'Curso: (  X  ) ANOS FINAIS   (      ) ENSINO MÉDIO   (      ) ENSINO MÉDIO COM HABILITAÇÃO PROFISSIONAL'
       : 'Curso: (      ) ANOS FINAIS   (  X  ) ENSINO MÉDIO   (      ) ENSINO MÉDIO COM HABILITAÇÃO PROFISSIONAL';
 
+    const academicYear = data.academicYear || '2026';
+
     const getBimestreRange = (bim?: string) => {
+      if (academicYear === '2027') {
+        if (bim === '1º Bimestre') return '1º (11/02 a 23/04/2027)';
+        if (bim === '2º Bimestre') return '2º (26/04 a 06/07/2027)';
+        if (bim === '3º Bimestre') return '3º (26/07 a 05/10/2027)';
+        return '4º (06/10 a 22/12/2027)';
+      }
       if (bim === '1º Bimestre') return '1º (02/02 a 10/04/2026)';
       if (bim === '2º Bimestre') return '2º (23/04 a 08/07/2026)';
       if (bim === '3º Bimestre') return '3º (24/07 a 02/10/2026)';
@@ -85,6 +96,20 @@ export class PlanningToDocumentAdapter {
     };
 
     const getDatasContent = (bim?: string) => {
+      if (academicYear === '2027') {
+        const numSemanas = bim === '4º Bimestre' ? '12 semanas' : '11 semanas';
+        let datesList = '';
+        if (bim === '1º Bimestre') {
+          datesList = '11/02/2027 = Início do 1º Bimestre\n26/03/2027 = Feriado Sexta-feira Santa\n05 a 09/04/2027 = PROVA PAULISTA 1º BIMESTRE (Previsão)\n21/04/2027 = Feriado Tiradentes\n23/04/2027 = Encerramento do 1º Bimestre';
+        } else if (bim === '2º Bimestre') {
+          datesList = '26/04/2027 = Início do 2º Bimestre\n01/05/2027 = Feriado Dia do Trabalho\n27/05/2027 = Feriado Corpus Christi\n21 a 25/06/2027 = PROVA PAULISTA 2º BIMESTRE (Previsão)\n06/07/2027 = Encerramento do 2º Bimestre';
+        } else if (bim === '4º Bimestre') {
+          datesList = '06/10/2027 = Início do 4º Bimestre\n12/10/2027 = Feriado Nacional (N. Sra. Aparecida)\n15/10/2027 = Feriado Escolar (Dia do Professor)\n02/11/2027 = Feriado Nacional (Finados)\n15/11/2027 = Feriado Nacional (Proclamação da República)\n22 a 26/11/2027 = Avaliações Externas / SARESP e Provão Paulista (Previsão)\n06 a 17/12/2027 = Recuperação Intensiva e Recuperação Final SEDUC\n22/12/2027 = Encerramento do Ano Letivo 2027';
+        } else {
+          datesList = '26/07/2027 = Início do 3º Bimestre\n07/09/2027 = Feriado Independência do Brasil\n20 a 24/09/2027 = PROVA PAULISTA 3º BIMESTRE (Previsão)\n05/10/2027 = Encerramento do 3º Bimestre';
+        }
+        return `${numSemanas}\n\nDatas:\n${datesList}`;
+      }
       const numSemanas = bim === '4º Bimestre' ? '11 semanas' : '10 semanas';
       let datesList = '';
       if (bim === '1º Bimestre') {
@@ -159,7 +184,7 @@ export class PlanningToDocumentAdapter {
             fontSizePt: data.componente && data.componente.length > 35 ? 8 : 9,
           },
           {
-            text: 'Ano Letivo: 2026',
+            text: `Ano Letivo: ${academicYear}`,
             bold: true,
             align: 'left',
             backgroundColorHex: '#FFC000',

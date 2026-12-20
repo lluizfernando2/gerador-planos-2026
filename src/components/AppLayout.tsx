@@ -1,24 +1,12 @@
-import React, { useState } from 'react';
-import { 
-  Home, 
-  BookOpen, 
-  FileText, 
-  GraduationCap, 
-  Bookmark, 
-  HelpCircle, 
-  Settings, 
-  Check, 
-  AlertTriangle, 
-  RotateCw, 
-  Menu, 
-  X, 
-  Calendar,
-  Grid,
-  ChevronRight,
-  Sparkles
+import React from 'react';
+import {
+  BookOpen,
+  FileUp,
+  History,
+  HeartHandshake,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
-import buildInfo from '../buildInfo.json';
+import type { AcademicYear } from '../types';
 
 export interface AppLayoutProps {
   children: React.ReactNode;
@@ -28,144 +16,159 @@ export interface AppLayoutProps {
   onShowTour: () => void;
   saveStatus?: 'saved' | 'saving' | 'error' | 'idle';
   currentPlanningTitle?: string;
+  selectedBimester?: string;
+  weeksCount?: number;
+  academicYear?: AcademicYear;
   onShowUpdateModal?: () => void;
+  onShowPixModal?: () => void;
 }
 
 export default function AppLayout({
   children,
   activeTab,
   setActiveTab,
-  favoritesCount,
-  onShowTour,
-  saveStatus = 'saved',
-  onShowUpdateModal
+  academicYear = '2027',
+  onShowUpdateModal,
+  onShowPixModal,
 }: AppLayoutProps) {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
   const navItems = [
     { id: 'plan-generator', label: 'Plano de Ensino', icon: BookOpen },
+    { id: 'template-filler', label: 'Meu Template', icon: FileUp },
   ];
 
   const handleNavClick = (id: string) => {
-    setActiveTab('plan-generator');
-    setIsMobileMenuOpen(false);
+    setActiveTab(id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const getBreadcrumbs = () => {
-    return ['Plano de Ensino', 'Planejamento Bimestral (4º Bimestre / 2026)'];
-  };
-
   return (
-    <div className="min-h-screen bg-slate-100/70 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200 selection:bg-sky-100 selection:text-sky-900" translate="no" lang="pt-BR">
-      
-      {/* TOP INSTITUTIONAL HEADER NAVBAR */}
-      <header className="bg-slate-900 text-slate-200 border-b border-slate-800 sticky top-0 z-40 shadow-sm">
+    <div
+      className="min-h-screen bg-[#F7F7F5] dark:bg-[#0C0E12] text-zinc-900 dark:text-zinc-100 flex flex-col transition-colors duration-200 selection:bg-blue-100 selection:text-blue-950 dark:selection:bg-blue-900/50 dark:selection:text-blue-100"
+      translate="no"
+      lang="pt-BR"
+    >
+      {/* SWISS EDITORIAL TOP BAR — 3-ZONE CONTRACT */}
+      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#11141B]/95 backdrop-blur-sm border-b border-zinc-200 dark:border-zinc-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            
-            {/* BRANDING LOGO & TITLE */}
-            <div className="flex items-center gap-3 cursor-pointer" onClick={() => handleNavClick('plan-generator')}>
-              <div className="w-9 h-9 rounded-xl bg-sky-600 flex items-center justify-center text-white font-bold shadow-xs">
-                <BookOpen className="h-5 w-5" />
-              </div>
-              <div>
-                <span className="text-sm font-extrabold text-white tracking-tight block">
-                  Plano de Ensino
-                </span>
-                <span className="text-[10px] text-sky-400 font-semibold uppercase tracking-wider block">
-                  Seduc-SP • 4º Bimestre 2026
-                </span>
-              </div>
-            </div>
+          <div className="flex items-center justify-between h-[52px] md:h-16 gap-4">
+            {/* ZONE 1: SINGLE-LINE WORDMARK */}
+            <button
+              type="button"
+              onClick={() => handleNavClick('plan-generator')}
+              className="flex items-center gap-2.5 text-left cursor-pointer shrink-0 whitespace-nowrap group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:focus-visible:ring-blue-400 rounded-md"
+            >
+              <span className="w-7 h-7 rounded-md bg-zinc-950 dark:bg-zinc-100 text-white dark:text-zinc-950 flex items-center justify-center shrink-0">
+                <BookOpen className="w-4 h-4" strokeWidth={2.2} />
+              </span>
+              <span className="font-display font-bold tracking-tight text-[15px] text-zinc-950 dark:text-zinc-50 whitespace-nowrap">
+                Currículo Priorizado
+              </span>
+              <span className="hidden sm:inline font-mono text-[11px] font-medium text-zinc-400 dark:text-zinc-500 pl-2 border-l border-zinc-200 dark:border-zinc-800 tabular-nums">
+                {academicYear}
+              </span>
+            </button>
 
-            {/* DESKTOP TOP HORIZONTAL TOOLBAR */}
-            <nav className="hidden lg:flex items-center gap-1">
+            {/* ZONE 2: PRIMARY DESKTOP NAVIGATION (TEXT + CRISP UNDERLINE) */}
+            <nav aria-label="Navegação principal" className="hidden md:flex items-center gap-1 h-full">
               {navItems.map((item) => {
                 const IconComp = item.icon;
+                const isActive = activeTab === item.id;
                 return (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => handleNavClick(item.id)}
-                    className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer bg-sky-600 text-white shadow-xs"
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`relative h-full inline-flex items-center gap-2 px-4 text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'text-zinc-950 dark:text-white'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                    }`}
                   >
-                    <IconComp className="w-4 h-4 text-white" />
+                    <IconComp
+                      className={`w-4 h-4 ${
+                        isActive ? 'text-blue-700 dark:text-blue-400' : 'text-zinc-400 dark:text-zinc-500'
+                      }`}
+                    />
                     <span>{item.label}</span>
+                    {isActive && (
+                      <span className="absolute inset-x-3 bottom-0 h-[2px] bg-blue-700 dark:bg-blue-400" />
+                    )}
                   </button>
                 );
               })}
             </nav>
 
-            {/* HEADER RIGHT UTILITIES */}
-            <div className="flex items-center gap-3">
-              {/* LAST UPDATE BADGE / MODAL TRIGGER */}
+            {/* ZONE 3: QUIET RIGHT UTILITIES */}
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {onShowUpdateModal && (
                 <button
+                  type="button"
                   onClick={onShowUpdateModal}
-                  className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 rounded-full text-xs font-semibold transition cursor-pointer"
-                  title="Ver data da última atualização"
+                  className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Histórico de atualizações"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                  <span className="hidden sm:inline">Última Atualização</span>
-                  <span className="text-[10px] bg-sky-900 text-sky-200 px-1.5 py-0.2 rounded font-mono font-bold">
-                    #{buildInfo.buildNumber}
-                  </span>
+                  <History className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Atualizações</span>
                 </button>
               )}
 
-              {/* AUTOSAVE INDICATOR WHEN IN PLANNER */}
-              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-slate-800 rounded-full border border-slate-700 text-xs font-medium">
-                {saveStatus === 'saving' && (
-                  <>
-                    <RotateCw className="w-3.5 h-3.5 text-sky-400 animate-spin" />
-                    <span className="text-sky-300">Salvando...</span>
-                  </>
-                )}
-                {saveStatus === 'saved' && (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-slate-300 text-[11px]">Salvo</span>
-                  </>
-                )}
-                {saveStatus === 'error' && (
-                  <>
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                    <span className="text-amber-300 text-[11px]">Falha</span>
-                  </>
-                )}
+              {onShowPixModal && (
+                <button
+                  type="button"
+                  onClick={onShowPixModal}
+                  className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Apoiar o projeto"
+                >
+                  <HeartHandshake className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Apoiar</span>
+                </button>
+              )}
+
+              <div className="pl-1 ml-0.5 border-l border-zinc-200 dark:border-zinc-800">
+                <ThemeToggle />
               </div>
-
-              <ThemeToggle />
             </div>
-
           </div>
         </div>
       </header>
 
-      {/* SUB-HEADER BREADCRUMB BAR */}
-      <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-2.5 shadow-2xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-slate-900 dark:text-slate-100 font-bold">
-              Plano de Ensino
-            </span>
-            <ChevronRight className="w-3 h-3 text-slate-400" />
-            <span className="text-sky-700 dark:text-sky-400 font-semibold bg-sky-50 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-sky-200/60 dark:border-sky-800/60">
-              4º Bimestre / 2026 (11 Semanas Oficiais)
-            </span>
-          </div>
-
-          <div className="text-[11px] text-slate-400 font-medium">
-            Currículo Paulista &bull; Material Digital SEDUC
-          </div>
-        </div>
-      </div>
-
-      {/* SCROLLABLE MAIN CONTENT */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+      {/* MAIN WORKSPACE */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-24 md:pb-10">
         {children}
       </main>
 
+      {/* MOBILE FIXED BOTTOM TAB BAR (<=15% sticky cap, >=44px touch targets) */}
+      <nav
+        aria-label="Navegação mobile"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#11141B]/95 backdrop-blur-sm border-t border-zinc-200 dark:border-zinc-800 pb-safe"
+      >
+        <div className="grid grid-cols-2 h-14">
+          {navItems.map((item) => {
+            const IconComp = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavClick(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] text-[11px] font-semibold transition-colors cursor-pointer ${
+                  isActive
+                    ? 'text-blue-700 dark:text-blue-400'
+                    : 'text-zinc-500 dark:text-zinc-400'
+                }`}
+              >
+                {isActive && (
+                  <span className="absolute top-0 inset-x-8 h-[2px] bg-blue-700 dark:bg-blue-400" />
+                )}
+                <IconComp className="w-4 h-4" />
+                <span className="whitespace-nowrap">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

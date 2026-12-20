@@ -4,8 +4,10 @@ import { Sun, Moon } from 'lucide-react';
 export default function ThemeToggle() {
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      return document.documentElement.classList.contains('dark') ||
-        localStorage.getItem('theme') === 'dark';
+      return (
+        document.documentElement.classList.contains('dark') ||
+        localStorage.getItem('theme') === 'dark'
+      );
     }
     return false;
   });
@@ -24,14 +26,14 @@ export default function ThemeToggle() {
     <button
       onClick={() => setIsDark(!isDark)}
       type="button"
-      className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:focus-visible:ring-blue-400 cursor-pointer flex items-center justify-center"
+      className="h-9 w-9 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:focus-visible:ring-blue-400 cursor-pointer flex items-center justify-center"
       aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
-      title={isDark ? 'Tema Claro' : 'Tema Escuro'}
+      title={isDark ? 'Tema claro' : 'Tema escuro'}
     >
       {isDark ? (
-        <Sun className="w-5 h-5 text-amber-400" aria-hidden="true" />
+        <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
       ) : (
-        <Moon className="w-5 h-5 text-slate-600" aria-hidden="true" />
+        <Moon className="w-4 h-4 text-zinc-600" aria-hidden="true" />
       )}
     </button>
   );

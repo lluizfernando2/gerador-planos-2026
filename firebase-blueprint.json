@@ -2,45 +2,121 @@
   "entities": {
     "users": {
       "title": "User Profiles",
-      "description": "Per-user profile records",
+      "description": "Per-user profile records isolated by UID",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
-        "email": { "type": "string" },
-        "displayName": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["userId", "email"]
+      "required": ["userId", "email", "updatedAt"]
     },
     "user_plans": {
       "title": "Lesson Plans & Curriculum Items",
       "description": "Isolated per-teacher lesson plans and curriculum configurations",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
-        "title": { "type": "string" },
-        "subject": { "type": "string" },
-        "grade": { "type": "string" },
-        "bimester": { "type": "string" },
-        "data": { "type": "object" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "grade": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "bimester": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "data": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["userId", "title", "subject", "grade", "bimester", "data", "createdAt"]
+      "required": ["userId", "title", "subject", "grade", "data", "createdAt", "updatedAt"]
     },
     "user_settings": {
       "title": "Teacher App Settings",
       "description": "Per-teacher default configurations and preferences",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
-        "escola": { "type": "string" },
-        "docente": { "type": "string" },
-        "componente": { "type": "string" },
-        "serie": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "escola": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "docente": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "componente": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "serie": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["userId"]
+      "required": ["userId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/users" },
+      "description": "Private teacher profile indexed by Firebase Auth UID"
+    },
+    "/user_plans/{planId}": {
+      "schema": { "$ref": "#/entities/user_plans" },
+      "description": "Teacher-owned saved lesson plans isolated by userId"
+    },
+    "/user_settings/{userId}": {
+      "schema": { "$ref": "#/entities/user_settings" },
+      "description": "Teacher-owned default school and curriculum preferences"
     }
   }
 }

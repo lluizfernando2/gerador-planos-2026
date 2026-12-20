@@ -1,23 +1,33 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User, signOut } from 'firebase/auth';
-import { 
-  getFirestore, 
-  collection, 
-  doc, 
-  setDoc, 
-  getDoc, 
-  getDocs, 
-  query, 
-  where, 
-  deleteDoc
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  query,
+  where,
+  deleteDoc,
+  serverTimestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+const configuredDbId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+export const db = configuredDbId ? getFirestore(app, configuredDbId) : getFirestore(app);
 
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('https://www.googleapis.com/auth/documents');
+googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
+googleProvider.addScope('https://www.googleapis.com/auth/spreadsheets');
+
+// OAuth access token retained strictly in JS module memory (never persisted to localStorage/sessionStorage)
+let googleAccessTokenMemory: string | null = null;
 
 export enum OperationType {
   CREATE = 'create',
@@ -42,10 +52,10 @@ interface FirestoreErrorInfo {
       providerId?: string | null;
       email?: string | null;
     }[];
-  }
+  };
 }
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -54,14 +64,15 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
       emailVerified: auth.currentUser?.emailVerified,
       isAnonymous: auth.currentUser?.isAnonymous,
       tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
     },
     operationType,
-    path
-  }
+    path,
+  };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
@@ -69,10 +80,10 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 async function testConnection() {
   try {
     const testRef = doc(db, 'test', 'connection');
-    await getDoc(testRef);
-  } catch (error: any) {
-    if(error instanceof Error && error.message.includes('the client is offline')) {
-      console.error("Please check your Firebase configuration.");
+    await getDocFromServer(testRef);
+  } catch (error: unknown) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
     }
   }
 }
@@ -87,6 +98,7 @@ export const initAuth = (
       const token = await user.getIdToken().catch(() => null);
       if (onAuthSuccess) onAuthSuccess(user, token);
     } else {
+      googleAccessTokenMemory = null;
       if (onAuthFailure) onAuthFailure();
     }
   });
@@ -104,11 +116,16 @@ export const getAccessToken = async (): Promise<string | null> => {
 };
 
 export const getGoogleAccessToken = (): string | null => {
-  return null;
+  return googleAccessTokenMemory;
 };
 
-export const mapAuthError = (err: any): { message: string; code?: string } => {
-  const code = String(err?.code || err?.message || '');
+export const clearGoogleAccessToken = (): void => {
+  googleAccessTokenMemory = null;
+};
+
+export const mapAuthError = (err: unknown): { message: string; code?: string } => {
+  const errObj = err as { code?: string; message?: string } | null;
+  const code = String(errObj?.code || errObj?.message || '');
   if (code.includes('popup-blocked')) {
     return { code, message: 'A janela popup de login foi bloqueada pelo navegador. Permita popups para entrar.' };
   }
@@ -125,24 +142,48 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken?: string
   try {
     const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
-    const token = credential?.accessToken || (await result.user.getIdToken().catch(() => null));
-    if (result.user) {
-      // Sync user profile doc
-      await setDoc(doc(db, 'users', result.user.uid), {
-        userId: result.user.uid,
-        email: result.user.email || '',
-        displayName: result.user.displayName || '',
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
+    const oauthAccessToken = credential?.accessToken || null;
+    if (oauthAccessToken) {
+      googleAccessTokenMemory = oauthAccessToken;
     }
-    return { user: result.user, accessToken: token };
+
+    if (result.user) {
+      try {
+        await setDoc(
+          doc(db, 'users', result.user.uid),
+          {
+            userId: result.user.uid,
+            email: (result.user.email || '').slice(0, 254),
+            displayName: (result.user.displayName || '').slice(0, 150),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch (profileErr) {
+        console.warn('Could not sync user profile document:', profileErr);
+      }
+    }
+    return { user: result.user, accessToken: oauthAccessToken };
   } catch (error) {
     console.error('Sign-in error:', error);
     throw error;
   }
 };
 
+/**
+ * Ensures a Google Workspace OAuth access token (Docs/Drive/Sheets) is present in memory,
+ * prompting Google OAuth sign-in if not yet authorized in this session.
+ */
+export const ensureGoogleWorkspaceToken = async (): Promise<string | null> => {
+  if (googleAccessTokenMemory) {
+    return googleAccessTokenMemory;
+  }
+  const res = await googleSignIn();
+  return res?.accessToken || googleAccessTokenMemory;
+};
+
 export const logoutUser = async () => {
+  googleAccessTokenMemory = null;
   await signOut(auth);
 };
 export const logout = logoutUser;
@@ -159,8 +200,8 @@ export interface SavedPlanRecord {
   grade: string;
   bimester?: string;
   data: any;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: any;
+  updatedAt: any;
 }
 
 export interface TeacherSettingsRecord {
@@ -169,42 +210,44 @@ export interface TeacherSettingsRecord {
   docente?: string;
   componente?: string;
   serie?: string;
-  updatedAt: string;
+  updatedAt: any;
 }
 
 /**
  * Saves or updates a lesson plan for the authenticated teacher.
  */
-export async function saveUserLessonPlan(plan: Omit<SavedPlanRecord, 'userId' | 'createdAt' | 'updatedAt'> & { id?: string }): Promise<string> {
+export async function saveUserLessonPlan(
+  plan: Omit<SavedPlanRecord, 'userId' | 'createdAt' | 'updatedAt'> & { id?: string }
+): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     throw new Error('Usuário não autenticado. Faça login para salvar seus planos de aula.');
   }
 
-  const planId = plan.id || `${currentUser.uid}_${Date.now()}`;
+  const isUpdate = Boolean(plan.id);
+  const rawPlanId = plan.id || `${currentUser.uid}_${Date.now()}`;
+  const planId = rawPlanId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
   const planRef = doc(db, 'user_plans', planId);
-  const existingDoc = await getDoc(planRef);
-
-  const now = new Date().toISOString();
-  const createdAt = existingDoc.exists() ? (existingDoc.data()?.createdAt || now) : now;
-
-  const payload: SavedPlanRecord = {
-    userId: currentUser.uid,
-    title: (plan.title || 'Plano de Ensino').slice(0, 200),
-    subject: (plan.subject || 'Componente').slice(0, 100),
-    grade: (plan.grade || 'Série/Ano').slice(0, 100),
-    bimester: (plan.bimester || '1º Bimestre').slice(0, 100),
-    data: plan.data || {},
-    createdAt,
-    updatedAt: now
-  };
 
   try {
+    const existingDoc = isUpdate ? await getDoc(planRef) : null;
+    const createdAt = existingDoc && existingDoc.exists() ? existingDoc.data()?.createdAt || serverTimestamp() : serverTimestamp();
+
+    const payload = {
+      userId: currentUser.uid,
+      title: (plan.title || 'Plano de Ensino').slice(0, 200),
+      subject: (plan.subject || 'Componente').slice(0, 100),
+      grade: (plan.grade || 'Série/Ano').slice(0, 100),
+      bimester: (plan.bimester || '1º Bimestre').slice(0, 100),
+      data: plan.data && typeof plan.data === 'object' ? plan.data : {},
+      createdAt,
+      updatedAt: serverTimestamp(),
+    };
+
     await setDoc(planRef, payload);
     return planId;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'user_plans');
-    throw error;
+    handleFirestoreError(error, OperationType.WRITE, `user_plans/${planId}`);
   }
 }
 
@@ -217,10 +260,7 @@ export async function getUserLessonPlans(): Promise<SavedPlanRecord[]> {
     return [];
   }
 
-  const plansQuery = query(
-    collection(db, 'user_plans'),
-    where('userId', '==', currentUser.uid)
-  );
+  const plansQuery = query(collection(db, 'user_plans'), where('userId', '==', currentUser.uid));
 
   try {
     const snapshot = await getDocs(plansQuery);
@@ -232,7 +272,6 @@ export async function getUserLessonPlans(): Promise<SavedPlanRecord[]> {
     return plans;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'user_plans');
-    throw error;
   }
 }
 
@@ -245,29 +284,31 @@ export async function deleteUserLessonPlan(planId: string): Promise<void> {
     throw new Error('Usuário não autenticado.');
   }
 
-  const planRef = doc(db, 'user_plans', planId);
-  const planSnap = await getDoc(planRef);
-
-  if (!planSnap.exists()) {
-    return;
-  }
-
-  if (planSnap.data()?.userId !== currentUser.uid) {
-    throw new Error('Acesso negado: Você não tem permissão para excluir este plano.');
-  }
+  const safePlanId = planId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const planRef = doc(db, 'user_plans', safePlanId);
 
   try {
+    const planSnap = await getDoc(planRef);
+    if (!planSnap.exists()) {
+      return;
+    }
+
+    if (planSnap.data()?.userId !== currentUser.uid) {
+      throw new Error('Acesso negado: Você não tem permissão para excluir este plano.');
+    }
+
     await deleteDoc(planRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, 'user_plans');
-    throw error;
+    handleFirestoreError(error, OperationType.DELETE, `user_plans/${safePlanId}`);
   }
 }
 
 /**
  * Saves teacher settings in Firestore under /user_settings/{uid}
  */
-export async function saveTeacherSettings(settings: Omit<TeacherSettingsRecord, 'userId' | 'updatedAt'>): Promise<void> {
+export async function saveTeacherSettings(
+  settings: Omit<TeacherSettingsRecord, 'userId' | 'updatedAt'>
+): Promise<void> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     throw new Error('Usuário não autenticado.');
@@ -275,17 +316,20 @@ export async function saveTeacherSettings(settings: Omit<TeacherSettingsRecord, 
 
   try {
     const settingsRef = doc(db, 'user_settings', currentUser.uid);
-    await setDoc(settingsRef, {
-      userId: currentUser.uid,
-      escola: settings.escola || '',
-      docente: settings.docente || '',
-      componente: settings.componente || '',
-      serie: settings.serie || '',
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
+    await setDoc(
+      settingsRef,
+      {
+        userId: currentUser.uid,
+        escola: (settings.escola || '').slice(0, 200),
+        docente: (settings.docente || '').slice(0, 200),
+        componente: (settings.componente || '').slice(0, 120),
+        serie: (settings.serie || '').slice(0, 80),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'user_settings');
-    throw error;
+    handleFirestoreError(error, OperationType.WRITE, `user_settings/${currentUser.uid}`);
   }
 }
 
@@ -307,7 +351,6 @@ export async function getTeacherSettings(): Promise<TeacherSettingsRecord | null
     }
     return null;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, 'user_settings');
-    throw error;
+    handleFirestoreError(error, OperationType.GET, `user_settings/${currentUser.uid}`);
   }
 }
