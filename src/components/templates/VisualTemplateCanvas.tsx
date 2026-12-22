@@ -1,17 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Bookmark,
   Check,
+  ChevronDown,
   Download,
   Eye,
   EyeOff,
   FileJson,
-  Grid3X3,
-  Layers,
   Maximize2,
   Minimize2,
-  PenLine,
+  MoreHorizontal,
   Plus,
   Redo2,
   Repeat,
@@ -65,6 +64,7 @@ export interface VisualTemplateCanvasProps {
   activeBlock: DraggableBlockDef | null;
   selectedTarget: SelectedTemplateTarget | null;
   onSelectTarget: (target: SelectedTemplateTarget | null) => void;
+  onClearActiveBlock?: () => void;
   isFocusMode: boolean;
   onToggleFocusMode: () => void;
   canUndo: boolean;
@@ -109,6 +109,15 @@ export interface VisualTemplateCanvasProps {
   onTriggerImportMappingJson: () => void;
 }
 
+const PERIODICITY_FRIENDLY_LABELS: Record<PlanPeriodicity, string> = {
+  semanal: 'Por Semana',
+  'por-aula': 'Aula por Aula',
+  quinzenal: 'Por Quinzena',
+  mensal: 'Por Mês',
+  bimestral: 'Bimestral',
+  semestral: 'Por Semestre',
+};
+
 function isDarkHexColor(hex?: string): boolean {
   if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return false;
   const r = parseInt(hex.slice(1, 3), 16);
@@ -139,6 +148,7 @@ export function VisualTemplateCanvas({
   activeBlock,
   selectedTarget,
   onSelectTarget,
+  onClearActiveBlock,
   isFocusMode,
   onToggleFocusMode,
   canUndo,
@@ -177,6 +187,19 @@ export function VisualTemplateCanvas({
   const [isSavingPromptOpen, setIsSavingPromptOpen] = useState(false);
   const [saveLabel, setSaveLabel] = useState(() => model.fileName.replace(/\.(docx|xlsx)$/i, ''));
   const [justSaved, setJustSaved] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showMoreMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showMoreMenu]);
 
   const counts = useMemo(() => countVisualBindings(mapping), [mapping]);
   const livePointerBlock = draggingBlock || activeBlock;
@@ -444,13 +467,19 @@ export function VisualTemplateCanvas({
           onClick={() => {
             if (activeBlock && activeBlock.kind === 'scalar') {
               handleTriggerDrop(activeBlock, { address: block.address });
+              onClearActiveBlock?.();
+              onSelectTarget({
+                address: block.address,
+                locationLabel: `${sectionName} · Linha #${block.paragraphIndex + 1}`,
+                originalText: block.text,
+              });
             } else {
               onSelectTarget(
                 isSelected
                   ? null
                   : {
                       address: block.address,
-                      locationLabel: `${sectionName} · Parágrafo #${block.paragraphIndex + 1}`,
+                      locationLabel: `${sectionName} · Linha #${block.paragraphIndex + 1}`,
                       originalText: block.text,
                     }
               );
@@ -493,23 +522,30 @@ export function VisualTemplateCanvas({
               )}
             </div>
           ) : isBlank ? (
-            <div className="text-[10px] italic text-zinc-400">
+            <div className="text-[11px] text-[var(--accent)]/80 group-hover:text-[var(--accent)] font-medium">
               {canDropHere
-                ? '+ Solte aqui para inserir tag nesta linha'
-                : 'Linha livre (clique para digitar texto ou solte uma tag)'}
+                ? '+ Clique para colocar aqui'
+                : '+ Clique para preencher esta linha'}
             </div>
           ) : (
-            <p
-              className={`text-xs leading-relaxed whitespace-pre-line text-zinc-800 ${
-                block.isBold ? 'font-bold text-sm text-zinc-950' : ''
-              } ${
-                hasOverride && viewMode === 'preview'
-                  ? 'bg-[var(--mark-soft)]/50 rounded px-1 py-0.5'
-                  : ''
-              }`}
-            >
-              {previewParagraphText}
-            </p>
+            <div className="flex items-start justify-between gap-2">
+              <p
+                className={`text-xs leading-relaxed whitespace-pre-line text-zinc-800 ${
+                  block.isBold ? 'font-bold text-sm text-zinc-950' : ''
+                } ${
+                  hasOverride && viewMode === 'preview'
+                    ? 'bg-[var(--mark-soft)]/50 rounded px-1 py-0.5'
+                    : ''
+                }`}
+              >
+                {previewParagraphText}
+              </p>
+              {viewMode === 'blocks' && !isSelected && (
+                <span className="opacity-0 group-hover:opacity-100 transition-opacity text-[10px] font-medium text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent-border)] rounded px-1.5 py-0.5 shrink-0 whitespace-nowrap">
+                  Alterar
+                </span>
+              )}
+            </div>
           )}
         </div>
       );
@@ -532,36 +568,30 @@ export function VisualTemplateCanvas({
           <div
             className={`px-3 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-[11px] ${tableMeta.subtleSurface}`}
           >
-            <div className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-zinc-100">
-              <Repeat className="w-3.5 h-3.5 opacity-80 shrink-0" />
+            <div className="flex items-center gap-2 font-medium text-zinc-900 dark:text-zinc-100">
+              <Repeat className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <span>
-                Tabela repetível &middot; Linha modelo #{tb.templateRowIndex + 1} &middot;{' '}
-                <span className="font-mono tabular-nums">{datasetRows.length}</span> {tableMeta.unitLabel}
+                Esta tabela será preenchida automaticamente com{' '}
+                <strong className="font-semibold tabular-nums">{datasetRows.length}</strong>{' '}
+                {tableMeta.unitLabel} (usando a linha {tb.templateRowIndex + 1} como modelo)
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-1 text-[10px] text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={Boolean(tb.trimTrailingBlankRows)}
-                  onChange={(e) => onToggleTrimBlankRows(block.tableId, e.target.checked)}
-                  className="rounded border-zinc-300 text-[var(--accent)] cursor-pointer"
-                />
-                <span>Limpar vazias</span>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-700 dark:text-zinc-300">
+                <span>Divisão:</span>
+                <select
+                  value={tb.rowMode}
+                  onChange={(e) => onChangeTableRowMode(block.tableId, e.target.value as PlanPeriodicity)}
+                  className="px-2 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-[11px] font-medium focus:outline-none cursor-pointer"
+                >
+                  {ALL_PLAN_PERIODICITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {PERIODICITY_FRIENDLY_LABELS[p]}
+                    </option>
+                  ))}
+                </select>
               </label>
-
-              <select
-                value={tb.rowMode}
-                onChange={(e) => onChangeTableRowMode(block.tableId, e.target.value as PlanPeriodicity)}
-                className="px-2 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-[11px] font-semibold focus:outline-none cursor-pointer"
-              >
-                {ALL_PLAN_PERIODICITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {PLAN_PERIODICITY_META[p].label}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
         )}
@@ -684,13 +714,22 @@ export function VisualTemplateCanvas({
                                 rowIndex: cell.rowIndex,
                                 colIndex: cell.colIndex,
                               });
+                              onClearActiveBlock?.();
+                              onSelectTarget({
+                                address: cell.address,
+                                locationLabel: `${sectionName} · Tabela ${block.tableIndex + 1} (Linha ${cell.rowIndex + 1}, Coluna ${cell.colIndex + 1})`,
+                                originalText: cell.text,
+                                tableId: block.tableId,
+                                rowIndex: cell.rowIndex,
+                                colIndex: cell.colIndex,
+                              });
                             } else {
                               onSelectTarget(
                                 isSelected
                                   ? null
                                   : {
                                       address: cell.address,
-                                      locationLabel: `${sectionName} · Tabela ${block.tableIndex + 1} (L${cell.rowIndex + 1} C${cell.colIndex + 1})`,
+                                      locationLabel: `${sectionName} · Tabela ${block.tableIndex + 1} (Linha ${cell.rowIndex + 1}, Coluna ${cell.colIndex + 1})`,
                                       originalText: cell.text,
                                       tableId: block.tableId,
                                       rowIndex: cell.rowIndex,
@@ -699,7 +738,7 @@ export function VisualTemplateCanvas({
                               );
                             }
                           }}
-                          className={`relative border border-zinc-300 px-2 py-1.5 align-top min-w-[84px] transition-all cursor-pointer ${
+                          className={`group relative border border-zinc-300 px-2 py-1.5 align-top min-w-[84px] transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-[var(--mark-soft)]/80 ring-2 ring-inset ring-[var(--mark)]'
                               : isHovered
@@ -749,8 +788,8 @@ export function VisualTemplateCanvas({
                               }`}
                             >
                               {previewStaticText || (
-                                <span className="text-zinc-300 italic text-[10px]">
-                                  {canDrop ? '+ soltar' : isRepeatingRow ? '↻ vazio' : 'editar'}
+                                <span className="text-[var(--accent)]/80 group-hover:text-[var(--accent)] text-[11px] font-medium">
+                                  {canDrop ? '+ Colocar aqui' : '+ Clique para preencher'}
                                 </span>
                               )}
                             </span>
@@ -871,35 +910,29 @@ export function VisualTemplateCanvas({
           <div
             className={`px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${tableMeta.subtleSurface}`}
           >
-            <div className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-zinc-100">
-              <Repeat className="w-3.5 h-3.5 opacity-80 shrink-0" />
+            <div className="flex items-center gap-2 font-medium text-zinc-900 dark:text-zinc-100">
+              <Repeat className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <span>
-                Linha modelo repetível #{tb.templateRowIndex} &middot;{' '}
-                <span className="font-mono tabular-nums">{datasetRows.length}</span> {tableMeta.unitLabel}
+                Esta planilha será preenchida automaticamente com{' '}
+                <strong className="font-semibold tabular-nums">{datasetRows.length}</strong>{' '}
+                {tableMeta.unitLabel} (usando a linha {tb.templateRowIndex} como modelo)
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={Boolean(tb.trimTrailingBlankRows)}
-                  onChange={(e) => onToggleTrimBlankRows(sheet.tableId, e.target.checked)}
-                  className="rounded border-zinc-300 text-[var(--accent)] cursor-pointer"
-                />
-                <span>Limpar linhas vazias</span>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-700 dark:text-zinc-300">
+                <span>Divisão:</span>
+                <select
+                  value={tb.rowMode}
+                  onChange={(e) => onChangeTableRowMode(sheet.tableId, e.target.value as PlanPeriodicity)}
+                  className="px-2 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-medium focus:outline-none cursor-pointer"
+                >
+                  {ALL_PLAN_PERIODICITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {PERIODICITY_FRIENDLY_LABELS[p]}
+                    </option>
+                  ))}
+                </select>
               </label>
-
-              <select
-                value={tb.rowMode}
-                onChange={(e) => onChangeTableRowMode(sheet.tableId, e.target.value as PlanPeriodicity)}
-                className="px-2 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-semibold focus:outline-none cursor-pointer"
-              >
-                {ALL_PLAN_PERIODICITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {PLAN_PERIODICITY_META[p].label}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
         )}
@@ -1053,13 +1086,22 @@ export function VisualTemplateCanvas({
                                 rowIndex: cell.row,
                                 colIndex: cell.col,
                               });
+                              onClearActiveBlock?.();
+                              onSelectTarget({
+                                address: cell.address,
+                                locationLabel: `Planilha "${sheet.sheetName}" · Célula ${cell.colLetter}${cell.row}`,
+                                originalText: cell.text,
+                                tableId: sheet.tableId,
+                                rowIndex: cell.row,
+                                colIndex: cell.col,
+                              });
                             } else {
                               onSelectTarget(
                                 isSelected
                                   ? null
                                   : {
                                       address: cell.address,
-                                      locationLabel: `Aba "${sheet.sheetName}" · Célula ${cell.colLetter}${cell.row}`,
+                                      locationLabel: `Planilha "${sheet.sheetName}" · Célula ${cell.colLetter}${cell.row}`,
                                       originalText: cell.text,
                                       tableId: sheet.tableId,
                                       rowIndex: cell.row,
@@ -1068,7 +1110,7 @@ export function VisualTemplateCanvas({
                               );
                             }
                           }}
-                          className={`relative border-r border-zinc-200 px-2 py-1.5 align-top transition-all cursor-pointer ${
+                          className={`group relative border-r border-zinc-200 px-2 py-1.5 align-top transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-[var(--mark-soft)]/80 ring-2 ring-inset ring-[var(--mark)]'
                               : isHovered
@@ -1116,8 +1158,8 @@ export function VisualTemplateCanvas({
                               } ${isDarkBg && !isHovered && !isSelected ? 'text-white' : 'text-zinc-800'}`}
                             >
                               {previewStaticText || (
-                                <span className="text-zinc-300 italic text-[10px]">
-                                  {canDrop ? '+ soltar' : ''}
+                                <span className="text-[var(--accent)]/75 group-hover:text-[var(--accent)] text-[11px] font-medium">
+                                  {canDrop ? '+ Colocar aqui' : '+ Preencher'}
                                 </span>
                               )}
                             </span>
@@ -1136,115 +1178,50 @@ export function VisualTemplateCanvas({
   };
 
   return (
-    <section className="editorial-panel rounded-lg overflow-hidden flex flex-col">
-      {/* Canvas Studio Toolbar */}
-      <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-wrap items-center justify-between gap-2.5">
-        {/* Left: View Switcher + Zoom + Focus Toggle */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center p-0.5 bg-[var(--bg-inset)] border border-[var(--border-subtle)] rounded-md">
-            <button
-              type="button"
-              onClick={() => setViewMode('blocks')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                viewMode === 'blocks'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--ink-primary)] shadow-2xs'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Edição & Blocos</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('preview')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                viewMode === 'preview'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--ink-primary)] shadow-2xs'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>Prévia Real</span>
-            </button>
-          </div>
-
-          {/* Zoom Strip */}
-          <div className="hidden sm:inline-flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs">
-            <button
-              type="button"
-              onClick={() => setZoomPct((z) => Math.max(75, z - 10))}
-              className="p-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] rounded hover:bg-[var(--bg-inset)] cursor-pointer"
-              title="Reduzir zoom"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoomPct(100)}
-              className="px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] tabular-nums cursor-pointer"
-              title="Redefinir zoom (100%)"
-            >
-              {zoomPct}%
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoomPct((z) => Math.min(130, z + 10))}
-              className="p-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] rounded hover:bg-[var(--bg-inset)] cursor-pointer"
-              title="Ampliar zoom"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
+    <section className="ui-panel overflow-visible flex flex-col">
+      {/* Barra superior simplificada (4 controles claros) */}
+      <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] rounded-t-[7px] flex flex-wrap items-center justify-between gap-2.5">
+        {/* 1. Controle principal de visualização */}
+        <div role="group" aria-label="Modo de visualização" className="ui-seg">
           <button
             type="button"
-            onClick={onToggleFocusMode}
-            className={`hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              isFocusMode
-                ? 'border-[var(--mark)] bg-[var(--mark-soft)] text-[var(--mark-strong)] font-semibold'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-            }`}
-            title={isFocusMode ? 'Voltar ao painel dividido' : 'Expandir mesa de edição em tela ampla'}
+            aria-pressed={viewMode === 'blocks'}
+            onClick={() => setViewMode('blocks')}
+            className="whitespace-nowrap px-3"
           >
-            {isFocusMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            <span>{isFocusMode ? 'Painel Duplo' : 'Tela Ampla'}</span>
+            1. Montar campos
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'preview'}
+            onClick={() => setViewMode('preview')}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap px-3"
+          >
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span>2. Ver documento preenchido</span>
           </button>
         </div>
 
-        {/* Right: Undo/Redo, Empty Lines, Auto, Export/Import JSON, Save */}
+        {/* 2. Desfazer/Refazer, Preencher automático e Mais opções */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {model.fileType === 'docx' && (
-            <button
-              type="button"
-              onClick={() => setShowEmptyParagraphs((prev) => !prev)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                showEmptyParagraphs
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-              title="Exibir ou ocultar parágrafos vazios para edição livre"
-            >
-              {showEmptyParagraphs ? <EyeOff className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span className="hidden xl:inline">Linhas vazias</span>
-            </button>
-          )}
-
-          <div className="inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] overflow-hidden">
+          <div className="inline-flex items-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] overflow-hidden">
             <button
               type="button"
               onClick={onUndo}
               disabled={!canUndo}
-              title="Desfazer (Ctrl+Z)"
-              className="px-2 py-1.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer border-r border-[var(--border-subtle)]"
+              title="Desfazer última alteração (Ctrl+Z)"
+              className="inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer border-r border-[var(--border-subtle)]"
             >
-              <Undo2 className="w-3.5 h-3.5" />
+              <Undo2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Desfazer</span>
             </button>
             <button
               type="button"
               onClick={onRedo}
               disabled={!canRedo}
-              title="Refazer (Ctrl+Y / Ctrl+Shift+Z)"
-              className="px-2 py-1.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              title="Refazer alteração (Ctrl+Y)"
+              aria-label="Refazer"
+              className="px-2 h-8 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
@@ -1253,58 +1230,150 @@ export function VisualTemplateCanvas({
           <button
             type="button"
             onClick={onResetToAuto}
-            title="Reaplicar detecção automática"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+            title="Detectar e preencher os campos automaticamente"
+            className="ui-btn ui-btn-secondary"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Auto</span>
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <span>Preencher automático</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onClearAll}
-            disabled={counts.editableTotal === 0}
-            title="Limpar todas as tags e edições"
-            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--ink-secondary)] hover:text-red-700 dark:hover:text-red-400 hover:border-red-300 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-medium transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          {/* Menu "Mais opções" */}
+          <div ref={moreMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setShowMoreMenu((prev) => !prev)}
+              aria-expanded={showMoreMenu}
+              className="ui-btn ui-btn-secondary"
+            >
+              <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>Mais opções</span>
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            </button>
 
-          {/* Export / Import Preset JSON */}
-          <div className="hidden sm:inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] overflow-hidden">
-            <button
-              type="button"
-              onClick={onExportMappingJson}
-              disabled={counts.editableTotal === 0}
-              title="Exportar mapa deste template (.json) para compartilhar"
-              className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer border-r border-[var(--border-subtle)]"
-            >
-              <Download className="w-3 h-3" />
-              <span className="hidden xl:inline">.json</span>
-            </button>
-            <button
-              type="button"
-              onClick={onTriggerImportMappingJson}
-              title="Importar mapa (.json)"
-              className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] transition-colors cursor-pointer"
-            >
-              <Upload className="w-3 h-3" />
-            </button>
+            {showMoreMenu && (
+              <div className="absolute right-0 mt-1.5 w-64 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-xl z-30 py-1.5 text-xs">
+                {/* Zoom */}
+                <div className="px-3 py-2 flex items-center justify-between border-b border-[var(--border-subtle)]">
+                  <span className="text-[var(--ink-secondary)] font-medium">Tamanho da folha</span>
+                  <div className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct((z) => Math.max(75, z - 10))}
+                      className="p-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] rounded cursor-pointer"
+                      aria-label="Diminuir zoom"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct(100)}
+                      className="px-1.5 text-[11px] font-medium tabular-nums cursor-pointer"
+                      title="Voltar para 100%"
+                    >
+                      {zoomPct}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoomPct((z) => Math.min(130, z + 10))}
+                      className="p-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] rounded cursor-pointer"
+                      aria-label="Aumentar zoom"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleFocusMode();
+                    setShowMoreMenu(false);
+                  }}
+                  className="hidden lg:flex w-full items-center gap-2 px-3 py-2 text-left text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] cursor-pointer"
+                >
+                  {isFocusMode ? <Minimize2 className="w-3.5 h-3.5 text-[var(--ink-secondary)]" /> : <Maximize2 className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />}
+                  <span>{isFocusMode ? 'Voltar ao painel duplo' : 'Expandir tela'}</span>
+                </button>
+
+                {model.fileType === 'docx' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowEmptyParagraphs((prev) => !prev);
+                      setShowMoreMenu(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-left text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] cursor-pointer"
+                  >
+                    {showEmptyParagraphs ? (
+                      <EyeOff className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+                    )}
+                    <span>
+                      {showEmptyParagraphs
+                        ? 'Ocultar linhas em branco'
+                        : 'Mostrar linhas em branco'}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={counts.editableTotal === 0}
+                  onClick={() => {
+                    setIsSavingPromptOpen(true);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-left text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-40 cursor-pointer"
+                >
+                  {justSaved ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <Bookmark className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />}
+                  <span>{justSaved ? 'Modelo salvo!' : 'Salvar este modelo no navegador'}</span>
+                </button>
+
+                <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                <button
+                  type="button"
+                  disabled={counts.editableTotal === 0}
+                  onClick={() => {
+                    onExportMappingJson();
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-left text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-40 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+                  <span>Exportar configuração (.json)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTriggerImportMappingJson();
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-left text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+                  <span>Importar configuração (.json)</span>
+                </button>
+
+                <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                <button
+                  type="button"
+                  disabled={counts.editableTotal === 0}
+                  onClick={() => {
+                    onClearAll();
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-left text-red-700 dark:text-red-400 hover:bg-[var(--bg-inset)] disabled:opacity-40 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Limpar todos os campos</span>
+                </button>
+              </div>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setIsSavingPromptOpen((prev) => !prev)}
-            disabled={counts.editableTotal === 0}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
-              justSaved
-                ? 'bg-[var(--success-solid)] text-white'
-                : 'bg-[var(--ink-primary)] text-[var(--bg-card)] hover:opacity-90'
-            }`}
-          >
-            {justSaved ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
-            <span>{justSaved ? 'Salvo' : 'Salvar Mapa'}</span>
-          </button>
         </div>
       </div>
 
@@ -1355,27 +1424,30 @@ export function VisualTemplateCanvas({
         </div>
       )}
 
-      {/* Direct Field & Cell Inspector (opens whenever user clicks a paragraph or cell!) */}
+      {/* Sticky 1-Click Visual Selector (stays visible wherever user clicks in document) */}
       {selectedTarget && (
-        <TemplateCellInspector
-          target={selectedTarget}
-          mapping={mapping}
-          activePeriodicity={activePeriodicity}
-          previewContext={previewContext}
-          onClose={() => onSelectTarget(null)}
-          onChangeTextOverride={onChangeTextOverride}
-          onAddQuickScalarTag={onDropScalar}
-          onRemoveScalarTag={onRemoveScalarTag}
-          onMoveScalarTag={onMoveScalarTag}
-          onUpdateScalarMeta={onUpdateScalarMeta}
-          onRemoveTableColumnTag={onRemoveTableColumnTag}
-          onMoveTableColumnTag={onMoveTableColumnTag}
-          onUpdateTableColumnMeta={onUpdateTableColumnMeta}
-          onSetTableRepeatingRow={onSetTableRepeatingRow}
-          onClearTableRepeating={onClearTableRepeating}
-          onToggleTrimBlankRows={onToggleTrimBlankRows}
-          onClearTargetAll={onClearTargetAll}
-        />
+        <div className="sticky top-14 z-20 shadow-md border-b-2 border-[var(--accent-border)] max-h-[54vh] overflow-y-auto atelier-scroll">
+          <TemplateCellInspector
+            target={selectedTarget}
+            mapping={mapping}
+            activePeriodicity={activePeriodicity}
+            previewContext={previewContext}
+            onClose={() => onSelectTarget(null)}
+            onChangeTextOverride={onChangeTextOverride}
+            onAddQuickScalarTag={onDropScalar}
+            onAddTableColumnTag={onDropTableColumn}
+            onRemoveScalarTag={onRemoveScalarTag}
+            onMoveScalarTag={onMoveScalarTag}
+            onUpdateScalarMeta={onUpdateScalarMeta}
+            onRemoveTableColumnTag={onRemoveTableColumnTag}
+            onMoveTableColumnTag={onMoveTableColumnTag}
+            onUpdateTableColumnMeta={onUpdateTableColumnMeta}
+            onSetTableRepeatingRow={onSetTableRepeatingRow}
+            onClearTableRepeating={onClearTableRepeating}
+            onToggleTrimBlankRows={onToggleTrimBlankRows}
+            onClearTargetAll={onClearTargetAll}
+          />
+        </div>
       )}
 
       {/* Document / Spreadsheet Visual Drafting Surface */}
@@ -1383,29 +1455,22 @@ export function VisualTemplateCanvas({
         {model.fileType === 'docx' ? renderDocxCanvas() : renderXlsxCanvas()}
       </div>
 
-      {/* Editorial Status Footer Bar */}
-      <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
-        <span className="flex items-center gap-1.5">
+      {/* Rodapé com orientação simples */}
+      <div className="px-4 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] rounded-b-[7px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+        <span>
           {livePointerBlock ? (
             <>
-              <Grid3X3 className="w-3.5 h-3.5 text-[var(--mark)] shrink-0" />
-              <span>
-                Modo carimbo: clique ou solte sobre qualquer célula para aplicar{' '}
-                <strong>&ldquo;{livePointerBlock.shortLabel}&rdquo;</strong>.
-              </span>
+              Agora clique no espaço do documento onde quer colocar{' '}
+              <strong className="text-[var(--ink-primary)]">&ldquo;{livePointerBlock.label}&rdquo;</strong>.
             </>
           ) : (
             <>
-              <PenLine className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-              <span>
-                Clique em qualquer célula ou parágrafo para editar o texto, prefixos, ordem de tags ou linha repetível.
-              </span>
+              Dica: clique em qualquer célula ou linha do documento acima para escolher o que preencher. Use &ldquo;2. Ver documento preenchido&rdquo; para conferir o resultado final.
             </>
           )}
         </span>
-        <span className="font-mono tabular-nums text-[var(--ink-muted)]">
-          {counts.scalarCount} fixo(s) &middot; {counts.columnCount} coluna(s)
-          {counts.textOverrideCount > 0 ? ` · ${counts.textOverrideCount} texto(s) editado(s)` : ''}
+        <span className="tabular-nums text-[var(--ink-muted)] shrink-0">
+          {counts.editableTotal} campo(s) configurado(s)
         </span>
       </div>
     </section>

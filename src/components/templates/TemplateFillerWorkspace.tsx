@@ -1091,6 +1091,64 @@ export function TemplateFillerWorkspace({
     }
   };
 
+  const handlePaletteSelectBlock = useCallback(
+    (block: DraggableBlockDef | null) => {
+      if (!block) {
+        setActiveBlock(null);
+        return;
+      }
+
+      if (selectedTarget) {
+        if (block.kind === 'scalar') {
+          handleDropScalar(selectedTarget.address, block.key as TemplateScalarKey);
+          onNotify(`"${block.label}" colocado no espaço selecionado.`);
+          return;
+        }
+        if (
+          block.kind === 'column' &&
+          selectedTarget.tableId !== undefined &&
+          selectedTarget.rowIndex !== undefined &&
+          selectedTarget.colIndex !== undefined
+        ) {
+          handleDropTableColumn(
+            selectedTarget.tableId,
+            selectedTarget.rowIndex,
+            selectedTarget.colIndex,
+            block.key as TemplateColumnKey,
+            block.recommendedRowMode || activePeriodicity
+          );
+          onNotify(`"${block.label}" colocado na coluna da tabela.`);
+          return;
+        }
+        // User selected a column tag while a non-table paragraph is open
+        setSelectedTarget(null);
+        setActiveBlock(block);
+        onNotify(`Agora clique na coluna da tabela onde deseja colocar "${block.label}".`);
+        return;
+      }
+
+      setActiveBlock((prev) => (prev?.id === block.id ? null : block));
+    },
+    [selectedTarget, handleDropScalar, handleDropTableColumn, activePeriodicity, onNotify]
+  );
+
+  const friendlyPeriodLabel = (p: PlanPeriodicity): string => {
+    switch (p) {
+      case 'semanal':
+        return 'Por Semana';
+      case 'por-aula':
+        return 'Aula por Aula';
+      case 'quinzenal':
+        return 'Por Quinzena';
+      case 'mensal':
+        return 'Por Mês';
+      case 'bimestral':
+        return 'Bimestral';
+      case 'semestral':
+        return 'Por Semestre';
+    }
+  };
+
   const currentSubjectLabel = useMemo(() => {
     if (dataSource === 'upload') return planSubject;
     return subjectsList.find((s) => s.id === planSubject)?.label || planSubject;
@@ -1118,28 +1176,11 @@ export function TemplateFillerWorkspace({
             Meu template
           </h1>
           <p className="text-[13px] text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
-            Carregue o modelo .docx ou .xlsx da sua escola, clique nos campos para inserir ou ajustar marcadores do currículo e baixe o arquivo preenchido com a formatação original.
+            Preencha automaticamente o modelo Word (.docx) ou Excel (.xlsx) da sua escola em 3 passos simples, mantendo toda a formatação original.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div role="group" aria-label="Selecionar ano letivo" className="ui-seg shrink-0">
-            {(['2026', '2027'] as const).map((year) => {
-              const isSelected = academicYear === year;
-              return (
-                <button
-                  key={year}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setAcademicYear(year)}
-                  className="tabular-nums whitespace-nowrap"
-                >
-                  {year}
-                </button>
-              );
-            })}
-          </div>
-
           <button
             type="button"
             onClick={() => setShowTagGuide(true)}
@@ -1155,7 +1196,7 @@ export function TemplateFillerWorkspace({
             className="ui-btn ui-btn-secondary shrink-0"
           >
             <FileText className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
-            <span>Modelo .docx</span>
+            <span>Exemplo .docx</span>
           </button>
 
           <button
@@ -1164,73 +1205,111 @@ export function TemplateFillerWorkspace({
             className="ui-btn ui-btn-secondary shrink-0"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
-            <span>Modelo .xlsx</span>
+            <span>Exemplo .xlsx</span>
           </button>
         </div>
       </div>
 
-      {/* Automatic 6-Type Periodicity Detection & Cadence Bar */}
-      {visualModel && (
-        <section className="editorial-panel rounded-lg p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${activeMeta.dot}`} />
-              <span className="font-display text-xs font-bold text-[var(--ink-primary)]">
-                Cadência do plano: {activeMeta.label}
-              </span>
-              <span className="text-xs text-[var(--ink-secondary)]">
-                &mdash;{' '}
-                {visualModel.periodicityDetection.detected === activePeriodicity
-                  ? visualModel.periodicityDetection.reason
-                  : activeMeta.description}
-              </span>
-            </div>
+      {/* Faixa guiada de 3 passos */}
+      <div className="ui-panel p-3 sm:px-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <ol className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+          <li className="flex items-center gap-2">
+            <span
+              className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${
+                visualModel
+                  ? 'bg-[var(--success-solid)] text-white'
+                  : 'bg-[var(--accent-solid)] text-white'
+              }`}
+            >
+              {visualModel ? <Check className="w-3.5 h-3.5" /> : '1'}
+            </span>
+            <span className={visualModel ? 'text-[var(--ink-secondary)] font-medium' : 'text-[var(--ink-primary)] font-semibold'}>
+              1. Disciplina e arquivo da escola
+            </span>
+          </li>
 
-            {visualModel.periodicityDetection.detected !== activePeriodicity && (
-              <button
-                type="button"
-                onClick={() => handleChangePeriodicity(visualModel.periodicityDetection.detected)}
-                className="text-[11px] font-semibold text-[var(--accent)] hover:underline cursor-pointer whitespace-nowrap self-start sm:self-auto"
-              >
-                Restaurar detectada ({PLAN_PERIODICITY_META[visualModel.periodicityDetection.detected].label})
-              </button>
+          <li className="flex items-center gap-2">
+            <span
+              className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${
+                visualModel
+                  ? 'bg-[var(--accent-solid)] text-white'
+                  : 'bg-[var(--bg-inset)] text-[var(--ink-muted)] border border-[var(--border-subtle)]'
+              }`}
+            >
+              2
+            </span>
+            <span className={visualModel ? 'text-[var(--ink-primary)] font-semibold' : 'text-[var(--ink-muted)]'}>
+              2. Clicar nos campos para preencher
+              {visualModel && bindingCounts.editableTotal > 0 ? (
+                <span className="ml-1.5 font-normal text-[var(--ink-muted)] tabular-nums">
+                  ({bindingCounts.editableTotal} preenchido{bindingCounts.editableTotal === 1 ? '' : 's'})
+                </span>
+              ) : null}
+            </span>
+          </li>
+
+          <li className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 bg-[var(--bg-inset)] text-[var(--ink-muted)] border border-[var(--border-subtle)]">
+              3
+            </span>
+            <span className="text-[var(--ink-muted)]">3. Baixar arquivo pronto</span>
+          </li>
+        </ol>
+
+        {visualModel && (
+          <button
+            type="button"
+            onClick={handleFillAndDownload}
+            disabled={isFilling || !previewBuild.context || bindingCounts.editableTotal === 0}
+            className="ui-btn ui-btn-primary h-9 px-4 shrink-0 self-start md:self-auto"
+          >
+            {isFilling ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Gerando…</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar arquivo pronto</span>
+              </>
             )}
+          </button>
+        )}
+      </div>
+
+      {/* Seletor simples de divisão da tabela (visível após abrir o arquivo) */}
+      {visualModel && (
+        <section className="ui-panel px-4 py-3 space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <span className="text-xs font-semibold text-[var(--ink-primary)]">
+              Como a tabela do seu plano é dividida?
+            </span>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto atelier-scroll pb-0.5">
+              {ALL_PLAN_PERIODICITIES.map((p) => {
+                const isSelected = activePeriodicity === p;
+                const isDetected = visualModel.periodicityDetection.detected === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => handleChangePeriodicity(p)}
+                    className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'bg-[var(--accent-solid)] text-white border-[var(--accent-solid)] font-semibold'
+                        : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-subtle)] hover:text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    {friendlyPeriodLabel(p)}
+                    {isDetected ? ' (detectado)' : ''}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* 6 Editorial Periodicity Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto atelier-scroll pb-0.5">
-            {ALL_PLAN_PERIODICITIES.map((p) => {
-              const meta = PLAN_PERIODICITY_META[p];
-              const isSelected = activePeriodicity === p;
-              const isDetected = visualModel.periodicityDetection.detected === p;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => handleChangePeriodicity(p)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    isSelected
-                      ? meta.activeTab
-                      : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-subtle)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : meta.dot}`} />
-                  <span>{meta.label}</span>
-                  {isDetected && (
-                    <span
-                      className={`text-[10px] font-mono ${
-                        isSelected ? 'text-white/80' : 'text-[var(--ink-muted)]'
-                      }`}
-                    >
-                      (auto)
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Semestral Bimesters Picker */}
           {activePeriodicity === 'semestral' && (
             <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -1260,9 +1339,9 @@ export function TemplateFillerWorkspace({
                 })}
               </div>
               {previewBuild.context && (
-                <span className="text-[11px] font-mono tabular-nums text-[var(--ink-muted)]">
-                  {previewBuild.context.semestres.length} bimestre(s) &middot; {previewBuild.context.semanas.length}{' '}
-                  semanas &middot; {previewBuild.context.aulas.length} aula(s)
+                <span className="text-[11px] tabular-nums text-[var(--ink-muted)]">
+                  {previewBuild.context.semestres.length} bimestre(s) · {previewBuild.context.semanas.length}{' '}
+                  semanas · {previewBuild.context.aulas.length} aula(s)
                 </span>
               )}
             </div>
@@ -1270,102 +1349,53 @@ export function TemplateFillerWorkspace({
         </section>
       )}
 
-      {/* Mobile Active Click-to-Place Sticky Banner */}
+      {/* Aviso de clique pendente no mobile */}
       {visualModel && activeBlock && (
-        <div className="lg:hidden sticky top-[58px] z-30 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-[var(--ink-primary)] text-[var(--bg-card)] shadow-md text-xs">
-          <div className="min-w-0">
-            <span className="font-semibold block truncate">
-              Modo carimbo: toque nas células para aplicar &ldquo;{activeBlock.shortLabel}&rdquo;
-            </span>
-          </div>
+        <div className="lg:hidden sticky top-[58px] z-30 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-[var(--accent-solid)] text-white shadow-md text-xs">
+          <span className="font-medium leading-snug truncate">
+            Clique no espaço para colocar: <strong>{activeBlock.shortLabel}</strong>
+          </span>
           <button
             type="button"
             onClick={() => setActiveBlock(null)}
-            className="px-3 py-1 rounded bg-white/15 dark:bg-black/15 font-semibold text-xs shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded bg-white/20 font-semibold text-xs shrink-0 cursor-pointer"
           >
-            Concluir
+            Cancelar
           </button>
         </div>
       )}
 
-      {/* Main 12-Column Atelier Layout (or 12-Col Wide Focus Mode) */}
+      {/* Input de arquivo oculto único (reutilizado em toda a tela) */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".docx,.xlsx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        onChange={(e) => {
+          const file = e.target.files?.[0] || null;
+          handleFileSelected(file);
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+
+      {/* Layout principal em 2 colunas */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* LEFT DECK (4 cols, hidden on desktop only when Focus Mode is active) */}
-        <div className={`${isFocusMode && visualModel ? 'lg:hidden' : 'lg:col-span-4'} space-y-4`}>
-          {/* 01. Upload Card */}
-          <section className="editorial-panel rounded-lg p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-subtle)]">
-              <h2 className="ui-panel-title">Arquivo do modelo</h2>
-              <span className="ui-panel-meta">.docx &middot; .xlsx</span>
-            </div>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".docx,.xlsx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onChange={(e) => {
-                const file = e.target.files?.[0] || null;
-                handleFileSelected(file);
-                e.target.value = '';
-              }}
-              className="hidden"
-            />
-
-            {!visualModel ? (
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDraggingFile(true);
-                }}
-                onDragLeave={() => setIsDraggingFile(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDraggingFile(false);
-                  const droppedFile = e.dataTransfer.files?.[0] || null;
-                  handleFileSelected(droppedFile);
-                }}
-                onClick={() => fileInputRef.current?.click()}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                className={`border border-dashed rounded-md p-6 text-center transition-colors cursor-pointer ${
-                  isDraggingFile
-                    ? 'border-[var(--mark)] bg-[var(--mark-soft)]/70'
-                    : 'border-[var(--border-strong)] hover:border-[var(--accent)] bg-[var(--bg-elevated)]/60'
-                }`}
-              >
-                {isAnalyzing ? (
-                  <div className="flex flex-col items-center gap-2 py-2">
-                    <Loader2 className="w-6 h-6 text-[var(--accent)] animate-spin" />
-                    <span className="text-xs font-semibold text-[var(--ink-primary)]">
-                      Inspecionando estrutura, tabelas e cadência...
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="w-10 h-10 rounded-md bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--mark)] flex items-center justify-center">
-                      <FileUp className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-0.5">
-                      <p className="text-xs font-semibold text-[var(--ink-primary)]">
-                        Solte seu arquivo aqui ou clique para abrir
-                      </p>
-                      <p className="text-[11px] text-[var(--ink-muted)]">
-                        Word (.docx) ou Excel (.xlsx) até 10 MB
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-start justify-between gap-2.5 p-3 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+        {/* COLUNA ESQUERDA */}
+        <div
+          className={`${
+            !visualModel
+              ? 'lg:col-span-5'
+              : isFocusMode
+              ? 'lg:hidden'
+              : 'lg:col-span-4'
+          } space-y-4`}
+        >
+          {/* Card compacto do arquivo aberto (apenas quando já carregado) */}
+          {visualModel && (
+            <section className="ui-panel p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2.5">
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-md bg-[var(--bg-card)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-md bg-[var(--bg-inset)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
                     {visualModel.fileType === 'docx' ? (
                       <FileText className="w-4 h-4 text-[var(--accent)]" />
                     ) : (
@@ -1376,11 +1406,9 @@ export function TemplateFillerWorkspace({
                     <p className="text-xs font-semibold text-[var(--ink-primary)] truncate">
                       {visualModel.fileName}
                     </p>
-                    <div className="flex items-center flex-wrap gap-1 text-[11px] text-[var(--ink-muted)] mt-0.5 font-mono tabular-nums">
-                      <span>{visualModel.fileType.toUpperCase()}</span>
-                      <span aria-hidden="true">&middot;</span>
-                      <span>{formatFileSize(visualModel.fileSize)}</span>
-                    </div>
+                    <p className="text-[11px] text-[var(--ink-muted)] mt-0.5 tabular-nums">
+                      {visualModel.fileType.toUpperCase()} · {formatFileSize(visualModel.fileSize)}
+                    </p>
                   </div>
                 </div>
 
@@ -1388,9 +1416,9 @@ export function TemplateFillerWorkspace({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-2.5 py-1 text-[11px] font-semibold rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="ui-btn ui-btn-secondary h-7 px-2.5 text-[11px]"
                   >
-                    Trocar
+                    Trocar arquivo
                   </button>
                   <button
                     type="button"
@@ -1411,24 +1439,40 @@ export function TemplateFillerWorkspace({
                       setIsMobilePaletteOpen(false);
                     }}
                     className="p-1.5 text-[var(--ink-muted)] hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
-                    aria-label="Remover template"
-                    title="Remover template"
+                    aria-label="Remover arquivo"
+                    title="Remover arquivo"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
-            )}
 
-            {errorMessage && (
-              <div className="flex items-start gap-2 p-2.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{errorMessage}</span>
+              <div className="pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs">
+                <span className="text-[var(--ink-secondary)] truncate tabular-nums">
+                  {currentSubjectLabel} · {planGrade} ·{' '}
+                  {activePeriodicity === 'semestral'
+                    ? `${semesterBimesters.length} bim.`
+                    : planBimester}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowCurriculumDrawer((prev) => !prev)}
+                  className="text-[11px] font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {showCurriculumDrawer ? 'Ocultar dados' : 'Alterar escola ou disciplina'}
+                </button>
               </div>
-            )}
-          </section>
 
-          {/* 02. Desktop Tag Block Palette */}
+              {errorMessage && (
+                <div className="flex items-start gap-2 p-2.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Lista simplificada de informações para inserir (desktop) */}
           {visualModel && (
             <div className="hidden lg:block">
               <TagBlockPalette
@@ -1436,39 +1480,39 @@ export function TemplateFillerWorkspace({
                 visualMapping={visualMapping}
                 previewContext={previewBuild.context}
                 activeBlock={activeBlock}
-                onSelectActiveBlock={setActiveBlock}
+                hasSelectedTarget={Boolean(selectedTarget)}
+                onSelectActiveBlock={handlePaletteSelectBlock}
                 onDragStartBlock={(b) => setDraggingBlock(b)}
                 onDragEndBlock={() => setDraggingBlock(null)}
               />
             </div>
           )}
 
-          {/* 03. Collapsible Curriculum DB & Fill Options Drawer */}
-          <section className="editorial-panel rounded-lg overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowCurriculumDrawer((prev) => !prev)}
-              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-inset)]/50 transition-colors cursor-pointer"
-            >
-              <div className="min-w-0">
-                <h2 className="ui-panel-title">Dados do currículo</h2>
-                <p className="text-[11px] text-[var(--ink-muted)] truncate mt-0.5 tabular-nums">
-                  {academicYear} &middot; {currentSubjectLabel} &middot; {planGrade} &middot;{' '}
-                  {activePeriodicity === 'semestral'
-                    ? `${semesterBimesters.length} bim.`
-                    : planBimester}{' '}
-                  &middot; {selectedCountInView} aula(s)
-                </p>
+          {/* Formulário da escola e disciplina (aberto antes de enviar arquivo, recolhível depois) */}
+          {(!visualModel || showCurriculumDrawer) && (
+            <section className="ui-panel overflow-hidden">
+              <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="ui-panel-title">
+                    {!visualModel ? 'Passo 1: Escolha sua escola e disciplina' : 'Escola e disciplina'}
+                  </h2>
+                  <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+                    Esses dados serão usados para preencher o seu arquivo.
+                  </p>
+                </div>
+                {visualModel && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCurriculumDrawer(false)}
+                    className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer shrink-0"
+                    aria-label="Fechar dados"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
-              {showCurriculumDrawer ? (
-                <ChevronUp className="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
-              ) : (
-                <ChevronDown className="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
-              )}
-            </button>
 
-            {showCurriculumDrawer && (
-              <div className="px-4 pb-4 pt-3 border-t border-[var(--border-subtle)] space-y-3 text-xs">
+              <div className="px-4 pb-4 pt-3 space-y-3 text-xs">
                 {/* Academic Year Selector */}
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1935,11 +1979,11 @@ export function TemplateFillerWorkspace({
                   )}
                 </div>
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
           {/* 04. Locally Saved Mappings (with 1-click Apply & Delete) */}
-          {savedMappings.length > 0 && (
+          {visualModel && savedMappings.length > 0 && (
             <section className="editorial-panel rounded-lg p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
                 <div className="flex items-center gap-1.5">
@@ -2013,94 +2057,180 @@ export function TemplateFillerWorkspace({
           )}
         </div>
 
-        {/* RIGHT STUDIO (8 cols normally, or 12 cols in Focus Mode): Interactive Drafting Desk + Export Bar */}
-        <div className={`${isFocusMode && visualModel ? 'lg:col-span-12' : 'lg:col-span-8'} space-y-4`}>
+        {/* COLUNA DIREITA */}
+        <div
+          className={`${
+            !visualModel
+              ? 'lg:col-span-7'
+              : isFocusMode
+              ? 'lg:col-span-12'
+              : 'lg:col-span-8'
+          } space-y-4`}
+        >
           {!visualModel ? (
             <section className="ui-panel overflow-hidden">
-              <div className="p-7 sm:p-11 border-b border-[var(--border-subtle)]">
-                <div className="max-w-xl mx-auto space-y-5">
-                  <div className="space-y-2">
-                    <h2 className="text-lg font-semibold text-[var(--ink-primary)] tracking-tight">
-                      Abra um modelo Word (.docx) ou Excel (.xlsx)
-                    </h2>
-                    <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                      O sistema lê cabeçalhos, parágrafos, células mescladas e tabelas, identifica a periodicidade do plano e permite editar textos livremente ou combinar marcadores curriculares antes de exportar.
+              <div className="p-6 sm:p-8 space-y-6">
+                <div className="space-y-1.5">
+                  <h2 className="text-base sm:text-lg font-semibold text-[var(--ink-primary)] tracking-tight">
+                    Passo 2: Abra o modelo da sua escola (.docx ou .xlsx)
+                  </h2>
+                  <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+                    Envie o arquivo Word ou Excel que a sua escola já usa. O sistema identifica os campos automaticamente e você pode ajustar tudo com poucos cliques.
+                  </p>
+                </div>
+
+                {/* Área ÚNICA de envio */}
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFile(true);
+                  }}
+                  onDragLeave={() => setIsDraggingFile(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFile(false);
+                    const droppedFile = e.dataTransfer.files?.[0] || null;
+                    handleFileSelected(droppedFile);
+                  }}
+                  className={`rounded-lg border-2 border-dashed p-8 text-center transition-colors ${
+                    isDraggingFile
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-inset)]'
+                  }`}
+                >
+                  {isAnalyzing ? (
+                    <div className="flex flex-col items-center gap-3 py-4">
+                      <Loader2 className="w-7 h-7 text-[var(--accent)] animate-spin" />
+                      <p className="text-sm font-medium text-[var(--ink-primary)]">
+                        Lendo o seu arquivo e procurando os espaços para preencher…
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-4">
+                      <div className="w-12 h-12 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--accent)]">
+                        <FileUp className="w-6 h-6" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-[var(--ink-primary)]">
+                          Arraste o arquivo aqui ou clique no botão abaixo
+                        </p>
+                        <p className="text-xs text-[var(--ink-muted)]">
+                          Aceita Word (.docx) ou Excel (.xlsx) com até 10 MB
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="ui-btn ui-btn-primary h-11 px-5 text-sm"
+                      >
+                        <FileUp className="w-4 h-4" />
+                        <span>Escolher arquivo do computador (.docx ou .xlsx)</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {errorMessage && (
+                  <div className="flex items-start gap-2 p-3 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
+
+                {/* Como funciona em 3 linhas */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--border-subtle)] text-xs">
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-[var(--ink-primary)]">1. Escolha o arquivo</p>
+                    <p className="text-[var(--ink-secondary)] leading-relaxed">
+                      Word (.docx) ou Excel (.xlsx) da sua escola.
                     </p>
                   </div>
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-[var(--ink-primary)]">2. Clique nos espaços</p>
+                    <p className="text-[var(--ink-secondary)] leading-relaxed">
+                      Escolha o que entra em cada campo com 1 clique.
+                    </p>
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-[var(--ink-primary)]">3. Baixe pronto</p>
+                    <p className="text-[var(--ink-secondary)] leading-relaxed">
+                      Tudo é feito no seu navegador, sem perder a formatação.
+                    </p>
+                  </div>
+                </div>
 
-                  {/* Periodicidades */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {ALL_PLAN_PERIODICITIES.map((p) => {
-                      const meta = PLAN_PERIODICITY_META[p];
-                      return (
-                        <span
-                          key={p}
-                          className="inline-flex items-center px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-inset)] text-[11px] font-medium text-[var(--ink-secondary)]"
+                {/* Testar exemplos */}
+                <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-[var(--ink-muted)] mr-1">Não tem um arquivo agora?</span>
+                  <button
+                    type="button"
+                    onClick={() => handleLoadStarterForQuickTest('docx')}
+                    className="ui-btn ui-btn-secondary h-8 px-3"
+                  >
+                    Testar com exemplo Word (.docx)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLoadStarterForQuickTest('xlsx')}
+                    className="ui-btn ui-btn-secondary h-8 px-3"
+                  >
+                    Testar com exemplo Excel (.xlsx)
+                  </button>
+                </div>
+
+                {/* Modelos salvos anteriormente */}
+                {savedMappings.length > 0 && (
+                  <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+                    <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                      Seus modelos salvos neste navegador
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {savedMappings.map((item) => (
+                        <div
+                          key={item.fingerprint}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs"
                         >
-                          {meta.label}
-                        </span>
-                      );
-                    })}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[var(--ink-primary)] truncate">{item.label}</p>
+                            <p className="text-[11px] text-[var(--ink-muted)] truncate">
+                              {item.fileType.toUpperCase()} · {item.fileName}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSavedMapping(item.fingerprint, item.label)}
+                            className="p-1 text-[var(--ink-muted)] hover:text-red-600 cursor-pointer shrink-0"
+                            title="Excluir modelo salvo"
+                            aria-label={`Excluir ${item.label}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-
-                  <div className="pt-1 flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="ui-btn ui-btn-primary h-10 px-4 text-[13px]"
-                    >
-                      <FileUp className="w-4 h-4" />
-                      <span>Selecionar arquivo (.docx / .xlsx)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleLoadStarterForQuickTest('docx')}
-                      className="ui-btn ui-btn-secondary h-10 px-3.5"
-                    >
-                      <span>Testar exemplo .docx</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleLoadStarterForQuickTest('xlsx')}
-                      className="ui-btn ui-btn-secondary h-10 px-3.5"
-                    >
-                      <span>Testar exemplo .xlsx</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)] bg-[var(--bg-card)] text-left">
-                <div className="p-5 space-y-1">
-                  <p className="text-xs font-semibold text-[var(--ink-primary)]">
-                    Edição direta nas células
-                  </p>
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                    Clique em qualquer célula para reescrever títulos, adicionar observações, prefixos, sufixos ou expressões <code className="font-mono">{'{{tag}}'}</code>.
-                  </p>
-                </div>
-
-                <div className="p-5 space-y-1">
-                  <p className="text-xs font-semibold text-[var(--ink-primary)]">
-                    Vários marcadores por campo
-                  </p>
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                    Combine múltiplos blocos no mesmo campo, altere a ordem com um clique e defina qualquer linha como repetível.
-                  </p>
-                </div>
-
-                <div className="p-5 space-y-1">
-                  <p className="text-xs font-semibold text-[var(--ink-primary)]">
-                    Formatação original preservada
-                  </p>
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                    Bordas, fontes, cabeçalhos, rodapés e células mescladas são mantidos localmente, com exportação de mapas em <code className="font-mono">.json</code>.
-                  </p>
-                </div>
+                )}
               </div>
             </section>
           ) : (
             <>
+              {/* Aviso claro quando o usuário clicou na lista esquerda sem selecionar espaço antes */}
+              {activeBlock && (
+                <div className="hidden lg:flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs">
+                  <span className="text-[var(--accent-strong)] font-medium">
+                    Agora clique no espaço do documento abaixo onde você quer colocar:{' '}
+                    <strong className="font-semibold">{activeBlock.label}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveBlock(null)}
+                    className="ui-btn ui-btn-secondary h-7 px-2.5 text-[11px] shrink-0"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
+
               {/* Compact Palette Drawer Strip when in Wide Focus Mode on Desktop */}
               {isFocusMode && (
                 <div className="hidden lg:block">
@@ -2109,7 +2239,8 @@ export function TemplateFillerWorkspace({
                     visualMapping={visualMapping}
                     previewContext={previewBuild.context}
                     activeBlock={activeBlock}
-                    onSelectActiveBlock={setActiveBlock}
+                    hasSelectedTarget={Boolean(selectedTarget)}
+                    onSelectActiveBlock={handlePaletteSelectBlock}
                     onDragStartBlock={(b) => setDraggingBlock(b)}
                     onDragEndBlock={() => setDraggingBlock(null)}
                   />
@@ -2126,6 +2257,7 @@ export function TemplateFillerWorkspace({
                   activeBlock={activeBlock}
                   selectedTarget={selectedTarget}
                   onSelectTarget={setSelectedTarget}
+                  onClearActiveBlock={() => setActiveBlock(null)}
                   isFocusMode={isFocusMode}
                   onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
                   canUndo={historyStack.length > 0}
@@ -2158,8 +2290,8 @@ export function TemplateFillerWorkspace({
                 />
               </div>
 
-              {/* Action & Export Bar */}
-              <section className="editorial-panel rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              {/* Barra final de download */}
+              <section className="ui-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1 min-w-0">
                   {isMissing2027Subject ? (
                     <div className="flex items-center gap-2 text-xs text-[var(--warn-strong)] font-medium">
@@ -2177,25 +2309,22 @@ export function TemplateFillerWorkspace({
                   ) : lastFillStats ? (
                     <div className="flex items-center gap-2 text-xs text-[var(--success)] font-semibold">
                       <Check className="w-4 h-4 shrink-0" />
-                      <span className="font-mono tabular-nums">
-                        Arquivo compilado: {lastFillStats.rowsInserted} linha(s) &middot;{' '}
-                        {lastFillStats.tagsReplaced + lastFillStats.headerFieldsFilled} campo(s) gravado(s)
+                      <span className="tabular-nums">
+                        Documento baixado com sucesso ({lastFillStats.rowsInserted} linha(s) e{' '}
+                        {lastFillStats.tagsReplaced + lastFillStats.headerFieldsFilled} campo(s) preenchido(s)).
                       </span>
                     </div>
                   ) : (
                     <div className="text-xs text-[var(--ink-secondary)]">
-                      <strong className="text-[var(--ink-primary)]">Pronto para exportar:</strong>{' '}
-                      <span className="font-mono tabular-nums">
-                        {bindingCounts.total} tag(s)
-                        {bindingCounts.textOverrideCount > 0
-                          ? ` + ${bindingCounts.textOverrideCount} edição(ões) direta(s)`
-                          : ''}{' '}
-                        &middot; Cadência {activeMeta.label}
+                      <strong className="text-[var(--ink-primary)]">Passo 3:</strong>{' '}
+                      <span className="tabular-nums">
+                        {bindingCounts.editableTotal} campo(s) configurado(s) · Divisão{' '}
+                        {friendlyPeriodLabel(activePeriodicity)}
                       </span>
                     </div>
                   )}
                   <p className="text-[11px] text-[var(--ink-muted)]">
-                    Compilação 100% local e privada no seu navegador &mdash; layout, fontes e bordas originais preservados.
+                    O arquivo é gerado no seu computador, mantendo fontes, bordas e margens originais.
                   </p>
                 </div>
 
@@ -2213,7 +2342,7 @@ export function TemplateFillerWorkspace({
                   ) : (
                     <>
                       <Download className="w-4 h-4" />
-                      <span>Baixar modelo preenchido</span>
+                      <span>Baixar documento preenchido</span>
                     </>
                   )}
                 </button>
@@ -2232,9 +2361,8 @@ export function TemplateFillerWorkspace({
               onClick={() => setIsMobilePaletteOpen(true)}
               className="inline-flex items-center gap-2 px-3.5 min-h-[40px] rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
-              <span className={`w-2 h-2 rounded-full shrink-0 ${activeMeta.dot}`} />
               <Layers className="w-3.5 h-3.5" />
-              <span>Blocos ({activeMeta.label})</span>
+              <span>Inserir campo</span>
             </button>
             <span className="w-px h-5 bg-white/20 dark:bg-black/15" />
             <button
@@ -2271,18 +2399,18 @@ export function TemplateFillerWorkspace({
               <div className="w-10 h-1 rounded-full bg-[var(--border-strong)] mx-auto mb-3" />
               <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-[var(--border-subtle)]">
                 <div>
-                  <h3 className="font-display text-sm font-bold text-[var(--ink-primary)]">
-                    Gaveta de Marcadores
+                  <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
+                    Inserir informação no documento
                   </h3>
                   <p className="text-[11px] text-[var(--ink-secondary)]">
-                    Toque em um marcador para carimbá-lo nas células da folha.
+                    Toque em um item abaixo e depois no espaço do documento.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsMobilePaletteOpen(false)}
                   className="p-2 rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-inset)] cursor-pointer"
-                  aria-label="Fechar blocos"
+                  aria-label="Fechar lista"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2294,8 +2422,9 @@ export function TemplateFillerWorkspace({
                 visualMapping={visualMapping}
                 previewContext={previewBuild.context}
                 activeBlock={activeBlock}
+                hasSelectedTarget={Boolean(selectedTarget)}
                 onSelectActiveBlock={(block) => {
-                  setActiveBlock(block);
+                  handlePaletteSelectBlock(block);
                   if (block) setIsMobilePaletteOpen(false);
                 }}
                 onDragStartBlock={(b) => setDraggingBlock(b)}
