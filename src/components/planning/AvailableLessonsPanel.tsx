@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Inbox, Info, Loader2 } from 'lucide-react';
+import { Inbox, Loader2 } from 'lucide-react';
 import {
   FUNDAMENTAL_DIVERSIFICADA_SUBJECTS,
   FUNDAMENTAL_FGB_SUBJECTS,
@@ -8,6 +8,10 @@ import {
   MEDIO_ITINERARIOS_SUBJECTS,
   MEDIO_TECNICO_SUBJECTS,
 } from '../../features/curriculum/subjectCatalog';
+import {
+  getAvailableGradesForOfficialSubject,
+  hasOfficial2027SubjectData,
+} from '../../features/curriculum/curriculumMappers';
 import { getWeeksForBimestre } from '../../lib/documentGenerator';
 import { AcademicYear, CurriculumItem } from '../../types';
 
@@ -17,6 +21,7 @@ export interface AvailableLessonsPanelProps {
   selectedSegment: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO';
   subjectCategory: 'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO';
   planSubject: string;
+  planGrade?: string;
   planBimester: string;
   lessons: CurriculumItem[];
   selectedPlanLessons: Set<string>;
@@ -25,6 +30,8 @@ export interface AvailableLessonsPanelProps {
   onDeselectAll: (lessons: CurriculumItem[]) => void;
   onToggleLesson: (key: string) => void;
   onGeneratePlan: () => void;
+  onSwitchTo2026?: () => void;
+  onSwitchToUpload?: () => void;
 }
 
 export function AvailableLessonsPanel({
@@ -33,6 +40,7 @@ export function AvailableLessonsPanel({
   selectedSegment,
   subjectCategory,
   planSubject,
+  planGrade,
   planBimester,
   lessons,
   selectedPlanLessons,
@@ -41,6 +49,8 @@ export function AvailableLessonsPanel({
   onDeselectAll,
   onToggleLesson,
   onGeneratePlan,
+  onSwitchTo2026,
+  onSwitchToUpload,
 }: AvailableLessonsPanelProps) {
   const isConstruction =
     dataSource === 'oficial' &&
@@ -59,20 +69,81 @@ export function AvailableLessonsPanel({
             : MEDIO_ITINERARIOS_SUBJECTS
         ).find((s) => s.id === planSubject)?.ready));
 
+  const isMissing2027Subject =
+    dataSource === 'oficial' &&
+    academicYear === '2027' &&
+    !hasOfficial2027SubjectData(selectedSegment, subjectCategory, planSubject);
+
+  const availableGrades2027 =
+    dataSource === 'oficial' && academicYear === '2027' && !isMissing2027Subject
+      ? getAvailableGradesForOfficialSubject(selectedSegment, subjectCategory, planSubject, '2027')
+      : [];
+
+  if (isMissing2027Subject) {
+    const categoryLabel =
+      subjectCategory === 'FGB'
+        ? selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS'
+          ? 'Anos Finais'
+          : 'Ensino Médio'
+        : subjectCategory === 'DIVERSIFICADA'
+        ? 'Parte Diversificada'
+        : subjectCategory === 'ITINERARIOS'
+        ? 'Itinerários Formativos'
+        : 'Ensino Técnico';
+
+    return (
+      <div className="ui-notice p-5 text-left space-y-3">
+        <div className="space-y-1">
+          <span className="text-[11px] font-semibold text-[var(--warn-ink)] block">
+            Base 2027 &middot; {categoryLabel}
+          </span>
+          <h4 className="font-semibold text-[var(--warn-strong)] text-sm">
+            Sistema sendo atualizado em breve
+          </h4>
+        </div>
+        <p className="text-xs text-[var(--warn-strong)] leading-relaxed">
+          O arquivo oficial de 2027 para <strong>{planSubject}</strong> ({categoryLabel}) ainda não foi publicado na
+          base do sistema. Nenhuma aula de 2026 foi exibida para evitar mistura de matrizes.
+        </p>
+        {(onSwitchTo2026 || onSwitchToUpload) && (
+          <div className="flex flex-col gap-2 pt-1">
+            {onSwitchTo2026 && (
+              <button
+                type="button"
+                onClick={onSwitchTo2026}
+                className="ui-btn ui-btn-primary w-full h-9"
+              >
+                Usar base de 2026
+              </button>
+            )}
+            {onSwitchToUpload && (
+              <button
+                type="button"
+                onClick={onSwitchToUpload}
+                className="ui-btn ui-btn-secondary w-full h-9"
+              >
+                Importar Planilha Própria
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (isConstruction) {
     return (
-      <div className="bg-amber-50/80 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-800/80 p-5 text-center space-y-3">
-        <Info className="h-7 w-7 text-amber-600 dark:text-amber-400 mx-auto" />
-        <h4 className="font-display font-bold text-amber-950 dark:text-amber-100 text-sm">
+      <div className="ui-notice p-5 text-left space-y-2.5">
+        <h4 className="font-semibold text-[var(--warn-strong)] text-sm">
           Matriz em integração
         </h4>
-        <p className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+        <p className="text-xs text-[var(--warn-strong)] leading-relaxed">
           A matriz oficial de <strong>{planSubject}</strong> para o{' '}
           {selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS' ? 'Ensino Fundamental' : 'Ensino Médio'} está em
           preparação.
         </p>
-        <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed bg-white/70 dark:bg-zinc-900/60 p-2.5 rounded-md border border-amber-200/80 dark:border-amber-800/60">
-          <strong>Dica:</strong> use a opção <strong>Nova Planilha</strong> acima para importar o escopo desta
+        <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed bg-[var(--bg-elevated)] p-2.5 rounded-md border border-[var(--warn-border)]">
+          <strong>Dica:</strong> use a opção <strong>Planilha própria</strong> acima para importar o escopo desta
           disciplina agora mesmo.
         </p>
       </div>
@@ -84,35 +155,33 @@ export function AvailableLessonsPanel({
   const weeksCount = getWeeksForBimestre(planBimester, academicYear).length;
 
   return (
-    <section className="bg-white dark:bg-[#11141B] rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col h-[420px]">
-      <div className="bg-zinc-50 dark:bg-zinc-900/70 border-b border-zinc-200 dark:border-zinc-800 px-4 py-3 shrink-0 flex items-center justify-between gap-2">
-        <div>
-          <h4 className="font-display font-bold text-zinc-900 dark:text-zinc-100 text-xs">
-            Aulas disponíveis
-          </h4>
-          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
-            {lessons.length} encontradas &middot; Base {academicYear}
+    <section className="ui-panel overflow-hidden flex flex-col h-[440px]">
+      <div className="bg-[var(--bg-inset)] border-b border-[var(--border-subtle)] px-4 py-3 shrink-0 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="ui-panel-title">Aulas do bimestre</h3>
+          <span className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+            {activeSelectedCount} de {lessons.length} selecionadas
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => onSelectAll(lessons)}
-            className="text-[11px] bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 font-semibold px-2.5 py-1 rounded-md cursor-pointer transition-colors"
+            className="ui-btn ui-btn-secondary h-7 px-2.5 text-[11px]"
           >
             Todas
           </button>
           <button
             type="button"
             onClick={() => onDeselectAll(lessons)}
-            className="text-[11px] bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 font-medium px-2 py-1 rounded-md cursor-pointer transition-colors"
+            className="ui-btn ui-btn-ghost h-7 px-2 text-[11px]"
           >
             Limpar
           </button>
         </div>
       </div>
 
-      <div className="overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800/70 flex-1">
+      <div className="overflow-y-auto atelier-scroll divide-y divide-[var(--border-subtle)] flex-1 bg-[var(--bg-card)]">
         {lessons.length > 0 ? (
           lessons.map((lesson) => {
             const key = dataSource === 'oficial' ? `oficial|${lesson.id}` : `upload|${planSubject}|${lesson.rowIdx}`;
@@ -123,24 +192,24 @@ export function AvailableLessonsPanel({
                 onClick={() => onToggleLesson(key)}
                 className={`px-3.5 py-2.5 text-xs text-left cursor-pointer transition-colors flex gap-2.5 items-start ${
                   isChecked
-                    ? 'bg-blue-50/50 dark:bg-blue-950/25 hover:bg-blue-50 dark:hover:bg-blue-950/35'
-                    : 'bg-white dark:bg-transparent hover:bg-zinc-50 dark:hover:bg-zinc-900/50'
+                    ? 'bg-[var(--accent-soft)] hover:brightness-97'
+                    : 'bg-transparent hover:bg-[var(--bg-inset)]'
                 }`}
               >
                 <input
                   type="checkbox"
                   checked={isChecked}
                   onChange={() => {}}
-                  className="mt-0.5 rounded border-zinc-300 dark:border-zinc-600 text-blue-700 focus:ring-blue-600 cursor-pointer shrink-0"
+                  className="mt-0.5 rounded border-[var(--border-strong)] cursor-pointer shrink-0"
                 />
                 <div className="min-w-0 space-y-0.5">
-                  <div className="font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded shrink-0 tabular-nums">
+                  <div className="font-medium text-[var(--ink-primary)] flex items-center gap-1.5">
+                    <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 bg-[var(--bg-inset)] text-[var(--ink-secondary)] rounded shrink-0 tabular-nums border border-[var(--border-subtle)]">
                       {lesson.aula}
                     </span>
                     <span className="line-clamp-1">{lesson.titulo}</span>
                   </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1">
+                  <p className="text-[11px] text-[var(--ink-muted)] line-clamp-1">
                     {lesson.conteudo}
                   </p>
                 </div>
@@ -148,34 +217,39 @@ export function AvailableLessonsPanel({
             );
           })
         ) : (
-          <div className="p-8 text-center text-zinc-400 dark:text-zinc-500 text-xs flex flex-col items-center justify-center h-full gap-2">
-            <Inbox className="h-6 w-6 text-zinc-300 dark:text-zinc-700" />
-            <span>Nenhuma aula disponível para os filtros selecionados.</span>
+          <div className="p-8 text-center text-[var(--ink-muted)] text-xs flex flex-col items-center justify-center h-full gap-2">
+            <Inbox className="h-6 w-6 opacity-50" />
+            {dataSource === 'oficial' && academicYear === '2027' && availableGrades2027.length > 0 ? (
+              <span className="leading-relaxed">
+                O arquivo de 2027 de <strong>{planSubject}</strong> não possui aulas para{' '}
+                <strong>{planGrade || 'esta série'}</strong>. Séries disponíveis:{' '}
+                <strong>{availableGrades2027.join(', ')}</strong>.
+              </span>
+            ) : (
+              <span>Nenhuma aula disponível para os filtros selecionados.</span>
+            )}
           </div>
         )}
       </div>
 
-      <div className="bg-zinc-50 dark:bg-zinc-900/70 border-t border-zinc-200 dark:border-zinc-800 p-4 shrink-0 space-y-2">
+      <div className="bg-[var(--bg-card)] border-t border-[var(--border-subtle)] p-4 shrink-0 space-y-2">
         <button
           type="button"
           onClick={onGeneratePlan}
           disabled={isGeneratingPlan || lessons.length === 0 || activeSelectedCount === 0}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-xs font-semibold rounded-md disabled:opacity-45 transition-colors cursor-pointer"
+          className="ui-btn ui-btn-primary w-full h-10 text-[13px]"
         >
           {isGeneratingPlan ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Elaborando plano de ensino...</span>
+              <span>Gerando plano…</span>
             </>
           ) : (
-            <>
-              <BookOpen className="h-4 w-4" />
-              <span>Gerar Plano de Ensino Pronto</span>
-            </>
+            <span>Gerar plano</span>
           )}
         </button>
-        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center font-mono tabular-nums">
-          {activeSelectedCount} aula(s) selecionada(s) &middot; {weeksCount} semanas
+        <div className="text-[11px] text-[var(--ink-muted)] text-center tabular-nums">
+          {activeSelectedCount} aula(s) · {weeksCount} semanas
         </div>
       </div>
     </section>

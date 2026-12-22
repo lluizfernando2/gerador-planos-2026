@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { GripVertical, Layers, Plus, Search, X } from 'lucide-react';
+import { GripVertical, Plus, Repeat, Search, X } from 'lucide-react';
 import {
   ALL_PLAN_PERIODICITIES,
   BlockCategory,
@@ -81,7 +81,6 @@ export function TagBlockPalette({
     };
 
     if (q) {
-      // Prioritize active periodicity + identificacao when searching
       const activeBlocks = DRAGGABLE_BLOCKS.filter(
         (b) => b.category === activePeriodicity && matchesQuery(b)
       );
@@ -96,10 +95,10 @@ export function TagBlockPalette({
           ? [{ title: `Plano ${activeMeta.label}`, category: activePeriodicity as BlockCategory, blocks: activeBlocks }]
           : []),
         ...(idBlocks.length > 0
-          ? [{ title: 'Identificação Geral', category: 'identificacao' as BlockCategory, blocks: idBlocks }]
+          ? [{ title: 'Identificação Institucional', category: 'identificacao' as BlockCategory, blocks: idBlocks }]
           : []),
         ...(otherBlocks.length > 0
-          ? [{ title: 'Outras Periodicidades', category: 'identificacao' as BlockCategory, blocks: otherBlocks }]
+          ? [{ title: 'Outras Cadências', category: 'identificacao' as BlockCategory, blocks: otherBlocks }]
           : []),
       ];
     }
@@ -107,12 +106,12 @@ export function TagBlockPalette({
     if (selectedTab === 'recomendadas') {
       return [
         {
-          title: `Tags do Plano ${activeMeta.label}`,
+          title: `Cadência ${activeMeta.label}`,
           category: activePeriodicity as BlockCategory,
           blocks: DRAGGABLE_BLOCKS.filter((b) => b.category === activePeriodicity),
         },
         {
-          title: 'Identificação Geral',
+          title: 'Identificação Institucional',
           category: 'identificacao' as BlockCategory,
           blocks: DRAGGABLE_BLOCKS.filter((b) => b.category === 'identificacao'),
         },
@@ -122,7 +121,7 @@ export function TagBlockPalette({
     if (selectedTab === 'identificacao') {
       return [
         {
-          title: 'Identificação Geral',
+          title: 'Identificação Institucional',
           category: 'identificacao' as BlockCategory,
           blocks: DRAGGABLE_BLOCKS.filter((b) => b.category === 'identificacao'),
         },
@@ -132,7 +131,7 @@ export function TagBlockPalette({
     const tabMeta = PLAN_PERIODICITY_META[selectedTab];
     return [
       {
-        title: `Tags do Plano ${tabMeta.label}`,
+        title: `Cadência ${tabMeta.label}`,
         category: selectedTab as BlockCategory,
         blocks: DRAGGABLE_BLOCKS.filter((b) => b.category === selectedTab),
       },
@@ -143,11 +142,24 @@ export function TagBlockPalette({
     if (!previewContext) return block.description;
     if (block.kind === 'scalar') {
       const val = previewContext.scalars[block.key as keyof typeof previewContext.scalars];
-      return val ? `${block.description} — Ex: ${val.slice(0, 52)}` : block.description;
+      return val ? `${block.description} — Ex: ${val.slice(0, 64)}` : block.description;
     }
     const mode = block.recommendedRowMode || activePeriodicity;
     const sampleRows = getDatasetForPeriodicity(previewContext, mode);
-    return `${block.description} (${sampleRows.length} linha(s) no modo ${PLAN_PERIODICITY_META[mode].label})`;
+    return `${block.description} (${sampleRows.length} linha(s) na cadência ${PLAN_PERIODICITY_META[mode].label})`;
+  };
+
+  const getSampleSnippet = (block: DraggableBlockDef): string | null => {
+    if (!previewContext) return null;
+    if (block.kind === 'scalar') {
+      const val = previewContext.scalars[block.key as keyof typeof previewContext.scalars];
+      if (!val) return null;
+      const firstLine = val.split('\n')[0].trim();
+      return firstLine.length > 26 ? `${firstLine.slice(0, 26)}…` : firstLine;
+    }
+    const mode = block.recommendedRowMode || activePeriodicity;
+    const rows = getDatasetForPeriodicity(previewContext, mode);
+    return `${rows.length} ${PLAN_PERIODICITY_META[mode].unitLabel}`;
   };
 
   const getUsageCount = (block: DraggableBlockDef): number => {
@@ -166,21 +178,16 @@ export function TagBlockPalette({
       className={
         compactMobile
           ? 'space-y-3'
-          : 'bg-white dark:bg-[#11141B] border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 space-y-3'
+          : 'editorial-panel rounded-lg p-4 space-y-3'
       }
     >
       {!compactMobile && (
-        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-center gap-2 min-w-0">
-            <Layers className="w-4 h-4 text-zinc-700 dark:text-zinc-300 shrink-0" />
-            <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50 truncate">
-              Blocos de Tags
-            </h2>
-          </div>
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-subtle)]">
+          <h2 className="ui-panel-title truncate">Marcadores curriculares</h2>
           <span
-            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap ${activeMeta.accentText}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11px] font-semibold whitespace-nowrap ${activeMeta.chip} ${activeMeta.chipBorder}`}
           >
-            <span className={`w-2 h-2 rounded-xs shrink-0 ${activeMeta.dot}`} />
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeMeta.dot}`} />
             {activeMeta.label}
           </span>
         </div>
@@ -188,21 +195,21 @@ export function TagBlockPalette({
 
       {/* Active Click-to-Place Callout */}
       {activeBlock && !compactMobile && (
-        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-[var(--mark-soft)] border border-[var(--mark-border)] text-xs">
           <div className="min-w-0">
-            <span className="font-semibold text-blue-950 dark:text-blue-100 block truncate">
-              Inserindo: {activeBlock.label}
+            <span className="font-semibold text-[var(--mark-strong)] block truncate">
+              Modo carimbo ativo: {activeBlock.label}
             </span>
-            <span className="text-[11px] text-blue-700 dark:text-blue-300">
-              Clique em quantos campos quiser no documento
+            <span className="text-[11px] text-[var(--mark-strong)]">
+              Clique nos campos da folha para aplicar (Esc para sair)
             </span>
           </div>
           <button
             type="button"
             onClick={() => onSelectActiveBlock(null)}
-            className="p-1 rounded text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer shrink-0"
-            aria-label="Cancelar inserção"
-            title="Cancelar"
+            className="p-1 rounded text-[var(--mark-strong)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            aria-label="Sair do modo carimbo"
+            title="Sair do modo carimbo"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -210,17 +217,17 @@ export function TagBlockPalette({
       )}
 
       {/* Periodicity & Category Filter Strip */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-1">
+      <div className="flex items-center gap-1 overflow-x-auto atelier-scroll pb-1">
         <button
           type="button"
           onClick={() => setSelectedTab('recomendadas')}
           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
             selectedTab === 'recomendadas'
-              ? 'bg-zinc-950 dark:bg-zinc-100 text-white dark:text-zinc-950 border-zinc-950 dark:border-zinc-100'
-              : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-950 dark:hover:text-zinc-100'
+              ? 'bg-[var(--ink-primary)] text-[var(--bg-card)] border-[var(--ink-primary)]'
+              : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-subtle)] hover:text-[var(--ink-primary)]'
           }`}
         >
-          <span className={`w-2 h-2 rounded-xs shrink-0 ${activeMeta.dot}`} />
+          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeMeta.dot}`} />
           <span>Recomendadas</span>
         </button>
 
@@ -229,11 +236,11 @@ export function TagBlockPalette({
           onClick={() => setSelectedTab('identificacao')}
           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
             selectedTab === 'identificacao'
-              ? 'bg-zinc-950 dark:bg-zinc-100 text-white dark:text-zinc-950 border-zinc-950 dark:border-zinc-100'
-              : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-950 dark:hover:text-zinc-100'
+              ? 'bg-[var(--ink-primary)] text-[var(--bg-card)] border-[var(--ink-primary)]'
+              : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-subtle)] hover:text-[var(--ink-primary)]'
           }`}
         >
-          <span className="w-2 h-2 rounded-xs bg-zinc-500 shrink-0" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--ink-secondary)] shrink-0" />
           <span>Geral</span>
         </button>
 
@@ -248,10 +255,10 @@ export function TagBlockPalette({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
                 isSelected
                   ? meta.activeTab
-                  : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-950 dark:hover:text-zinc-100'
+                  : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-subtle)] hover:text-[var(--ink-primary)]'
               }`}
             >
-              <span className={`w-2 h-2 rounded-xs shrink-0 ${isSelected ? 'bg-white' : meta.dot}`} />
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSelected ? 'bg-white' : meta.dot}`} />
               <span>{meta.shortLabel}</span>
             </button>
           );
@@ -260,27 +267,37 @@ export function TagBlockPalette({
 
       {/* Search Input */}
       <div className="relative">
-        <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar tag (ex: Escola, Quinzena, Habilidades)..."
-          className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-700/20 focus:border-blue-700"
+          placeholder="Filtrar marcador (Escola, Quinzena, Habilidades)..."
+          className="w-full pl-8 pr-7 py-1.5 text-xs rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 focus:border-[var(--accent)]"
         />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+            aria-label="Limpar busca"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        )}
       </div>
 
-      {/* Grouped Tactile Blocks */}
+      {/* Grouped Tactile Typecase Blocks */}
       <div
-        className={`space-y-3.5 overflow-y-auto pr-0.5 ${
-          compactMobile ? 'max-h-[48vh]' : 'max-h-[340px]'
+        className={`space-y-3.5 overflow-y-auto atelier-scroll pr-1 ${
+          compactMobile ? 'max-h-[48vh]' : 'max-h-[410px]'
         }`}
       >
         {sections.map((section) => (
           <div key={section.title} className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+            <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider font-semibold text-[var(--ink-muted)]">
               <span>{section.title}</span>
-              <span className="font-mono tabular-nums text-[10px]">{section.blocks.length}</span>
+              <span className="tabular-nums">{section.blocks.length}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-1.5">
@@ -289,6 +306,7 @@ export function TagBlockPalette({
                 const isSelected = activeBlock?.id === block.id;
                 const count = getUsageCount(block);
                 const isTableCol = block.kind === 'column';
+                const snippet = getSampleSnippet(block);
 
                 return (
                   <button
@@ -303,40 +321,49 @@ export function TagBlockPalette({
                     }}
                     onDragEnd={() => onDragEndBlock()}
                     onClick={() => onSelectActiveBlock(isSelected ? null : block)}
-                    className={`group flex items-center justify-between gap-1.5 px-2.5 ${
-                      compactMobile ? 'min-h-[44px] py-2.5' : 'py-2'
-                    } rounded-md border text-left text-xs font-semibold transition-transform duration-150 ${
+                    className={`group flex flex-col justify-between gap-1 px-2.5 ${
+                      compactMobile ? 'min-h-[48px] py-2' : 'py-2'
+                    } rounded-md border text-left transition-all duration-150 ${
                       compactMobile ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
                     } active:scale-[0.98] select-none ${colors.chip} ${colors.chipBorder} ${
                       isSelected
-                        ? `ring-2 ${colors.ring} ring-offset-1 dark:ring-offset-[#11141B]`
-                        : 'hover:brightness-[0.98] dark:hover:brightness-110'
+                        ? `ring-2 ${colors.ring} ring-offset-1 ring-offset-[var(--bg-card)] shadow-xs`
+                        : 'hover:brightness-[0.97] dark:hover:brightness-110'
                     }`}
                   >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      {compactMobile ? (
-                        <Plus className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                      ) : (
-                        <GripVertical className="w-3.5 h-3.5 opacity-45 group-hover:opacity-90 shrink-0" />
-                      )}
-                      <span className="truncate">{block.shortLabel}</span>
-                    </span>
+                    <div className="flex items-center justify-between gap-1 w-full">
+                      <span className="flex items-center gap-1.5 min-w-0 text-xs font-semibold">
+                        {compactMobile ? (
+                          <Plus className="w-3.5 h-3.5 opacity-65 shrink-0" />
+                        ) : (
+                          <GripVertical className="w-3.5 h-3.5 opacity-45 group-hover:opacity-90 shrink-0" />
+                        )}
+                        <span className="truncate">{block.shortLabel}</span>
+                      </span>
 
-                    <span className="flex items-center gap-1 shrink-0">
-                      {isTableCol && (
-                        <span
-                          className="text-[9px] font-mono uppercase opacity-65"
-                          title="Repete linhas na tabela"
-                        >
-                          tab
-                        </span>
-                      )}
-                      {count > 0 && (
-                        <span className="font-mono tabular-nums text-[10px] font-bold opacity-85">
-                          {count}×
-                        </span>
-                      )}
-                    </span>
+                      <span className="flex items-center gap-1 shrink-0">
+                        {isTableCol && (
+                          <span
+                            className="inline-flex items-center gap-0.5 text-[9px] font-mono uppercase opacity-75 px-1 rounded bg-black/5 dark:bg-white/10"
+                            title="Repete linhas automaticamente na tabela"
+                          >
+                            <Repeat className="w-2.5 h-2.5" />
+                            tab
+                          </span>
+                        )}
+                        {count > 0 && (
+                          <span className="font-mono tabular-nums text-[10px] font-bold px-1 rounded bg-black/10 dark:bg-white/15">
+                            {count}×
+                          </span>
+                        )}
+                      </span>
+                    </div>
+
+                    {snippet && !compactMobile && (
+                      <span className="text-[10px] opacity-70 truncate w-full pl-5 font-normal">
+                        {snippet}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -345,15 +372,15 @@ export function TagBlockPalette({
         ))}
 
         {sections.length === 0 && (
-          <div className="py-6 text-center text-xs text-zinc-400">
-            Nenhuma tag encontrada para &ldquo;{query}&rdquo;.
+          <div className="py-6 text-center text-xs text-[var(--ink-muted)]">
+            Nenhum marcador encontrado para &ldquo;{query}&rdquo;.
           </div>
         )}
       </div>
 
-      {/* Concise Hint */}
-      <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-        Solte ou toque em mais de um bloco no mesmo campo para combinar tags com separador ajustável.
+      {/* Concise Editorial Footnote */}
+      <div className="pt-2 border-t border-[var(--border-subtle)] text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+        <strong>Dica:</strong> clique em qualquer célula do documento para editar o texto diretamente, reordenar tags ou definir prefixos.
       </div>
     </section>
   );

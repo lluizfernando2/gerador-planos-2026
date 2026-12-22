@@ -11,6 +11,7 @@ import {
   REDACAO_LEITURA_DATA,
 } from '../../data/diversificadaData';
 import { AcademicYear, CurriculumItem } from '../../types';
+import { normalizeFilter } from './subjectCatalog';
 
 export const MAX_EXCEL_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_EXCEL_SHEETS = 25;
@@ -159,13 +160,8 @@ export const allMappedDiversificada: CurriculumItem[] = [
 
 export const allMappedTecnico: CurriculumItem[] = ALL_TECNICO_DATA.map(mapTecnicoToCurriculum);
 
-function buildCombinedData(baseData: CurriculumItem[]): CurriculumItem[] {
-  return [
-    ...baseData,
-    ...allMappedDiversificada,
-    ...cleanItinerariosEMData,
-    ...allMappedTecnico,
-  ].filter((item: any) => {
+function filterNonEmptyItems(data: CurriculumItem[]): CurriculumItem[] {
+  return data.filter((item: any) => {
     if (!item) return false;
     const t = (item.titulo || item.tema || '').trim();
     const c = (item.conteudo || item.contexto || '').trim();
@@ -174,14 +170,26 @@ function buildCombinedData(baseData: CurriculumItem[]): CurriculumItem[] {
   });
 }
 
-const combinedData2026: CurriculumItem[] = buildCombinedData(getCurriculumDataByYear('2026'));
-const combinedData2027: CurriculumItem[] = buildCombinedData(getCurriculumDataByYear('2027'));
+function buildCombinedData(baseData: CurriculumItem[], includeLegacy2026: boolean): CurriculumItem[] {
+  const merged = includeLegacy2026
+    ? [
+        ...baseData,
+        ...allMappedDiversificada,
+        ...cleanItinerariosEMData,
+        ...allMappedTecnico,
+      ]
+    : [...baseData];
+  return filterNonEmptyItems(merged);
+}
+
+const combinedData2026: CurriculumItem[] = buildCombinedData(getCurriculumDataByYear('2026'), true);
+const combinedData2027: CurriculumItem[] = buildCombinedData(getCurriculumDataByYear('2027'), false);
 
 export function getCombinedCurriculumDataByYear(year: AcademicYear = '2027'): CurriculumItem[] {
   return year === '2026' ? combinedData2026 : combinedData2027;
 }
 
-export const initialCombinedCurriculumData: CurriculumItem[] = buildCombinedData(initialCurriculumData);
+export const initialCombinedCurriculumData: CurriculumItem[] = buildCombinedData(initialCurriculumData, false);
 
 export function getOfficialCurriculumData(
   selectedSegment: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO',
@@ -189,6 +197,17 @@ export function getOfficialCurriculumData(
   academicYear: AcademicYear = '2027'
 ): CurriculumItem[] {
   const baseFgbData = getCurriculumDataByYear(academicYear);
+
+  if (academicYear === '2027') {
+    if (subjectCategory !== 'FGB') {
+      return [];
+    }
+    const allowedGrades =
+      selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS'
+        ? ['6º Ano', '7º Ano', '8º Ano', '9º Ano']
+        : ['1ª Série', '2ª Série', '3ª Série'];
+    return baseFgbData.filter((i) => allowedGrades.includes(i.ano));
+  }
 
   if (selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS') {
     if (subjectCategory === 'FGB') {
@@ -212,6 +231,35 @@ export function getOfficialCurriculumData(
     default:
       return [];
   }
+}
+
+export function hasOfficial2027SubjectData(
+  selectedSegment: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO',
+  subjectCategory: 'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO',
+  subjectId: string
+): boolean {
+  if (!subjectId || subjectCategory !== 'FGB') return false;
+  const target = normalizeFilter(subjectId);
+  return getOfficialCurriculumData(selectedSegment, subjectCategory, '2027').some(
+    (item) => normalizeFilter(item.disciplina) === target
+  );
+}
+
+export function getAvailableGradesForOfficialSubject(
+  selectedSegment: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO',
+  subjectCategory: 'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO',
+  subjectId: string,
+  academicYear: AcademicYear = '2027'
+): string[] {
+  if (!subjectId) return [];
+  const target = normalizeFilter(subjectId);
+  const grades = new Set<string>();
+  getOfficialCurriculumData(selectedSegment, subjectCategory, academicYear).forEach((item) => {
+    if (normalizeFilter(item.disciplina) === target && item.ano) {
+      grades.add(item.ano);
+    }
+  });
+  return Array.from(grades);
 }
 
 export function getImportedCurriculumData(

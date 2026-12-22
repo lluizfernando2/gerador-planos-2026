@@ -1,4 +1,5 @@
 import { AcademicYear, CurriculumItem } from '../../types';
+import { normalizeBimester, normalizeFilter } from '../curriculum/subjectCatalog';
 import { generateBimesterPlan } from '../planning/planGenerator';
 import {
   buildBimesterSummaryRow,
@@ -494,9 +495,10 @@ export interface BuildTemplateContextParams {
 
 function buildLessonRows(
   selectedLessonItems: CurriculumItem[],
-  weeksCount: number,
+  weeks: TemplateWeekRow[],
   includeSkillCodes: boolean
 ): TemplateLessonRow[] {
+  const weeksCount = weeks.length;
   return selectedLessonItems.map((lesson, idx) => {
     const rawAula = String(lesson.aula || '').trim();
     const rawNum = parseInt(rawAula.replace(/\D/g, ''), 10);
@@ -521,17 +523,32 @@ function buildLessonRows(
 
     const habilidades = includeSkillCodes ? rawSkill : stripSkillCodes(rawSkill);
     const objetivos = String(lesson.objetivos || '').trim() || `Compreender e aplicar os conceitos de ${titulo}.`;
+    const resolvedWeekIdx = Math.min(
+      Math.max(0, weeksCount - 1),
+      Math.floor((idx * 7) / Math.max(1, selectedLessonItems.length))
+    );
+    const matchedWeek = weeks[resolvedWeekIdx];
+    const semanaLabel =
+      String(lesson.semana || '').trim() ||
+      matchedWeek?.semana ||
+      `Semana ${resolvedWeekIdx + 1}`;
 
     return {
       numero,
       aula: aulaLabel,
-      semana:
-        String(lesson.semana || '').trim() ||
-        `Semana ${Math.min(Math.max(1, weeksCount), Math.floor((idx * 7) / Math.max(1, selectedLessonItems.length)) + 1)}`,
+      semana: semanaLabel,
       titulo,
       conteudos: conteudos || titulo,
       habilidades: habilidades || 'Habilidades curriculares do bimestre',
       objetivos,
+      estrategia:
+        matchedWeek && matchedWeek.estrategia && matchedWeek.estrategia.toLowerCase() !== 'não se aplica'
+          ? matchedWeek.estrategia
+          : 'Aula expositiva dialogada com material digital',
+      avaliacao:
+        matchedWeek && matchedWeek.avaliacao && matchedWeek.avaliacao.toLowerCase() !== 'não se aplica'
+          ? matchedWeek.avaliacao
+          : 'Participação e resolução de atividades propostas',
     };
   });
 }
@@ -604,15 +621,15 @@ function compileSingleBimesterData(params: BuildTemplateContextParams, targetBim
     });
     lessonKeys = params.orderedSelectedLessons;
   } else {
-    // Pull matching lessons for other checked bimesters from local DB
-    const normSubj = normalizeLookupText(params.planSubject);
-    const normGrade = normalizeLookupText(params.planGrade);
-    const normBim = normalizeLookupText(targetBimester);
+    // Pull matching lessons for other checked bimesters from local DB using canonical normalizers
+    const normSubj = normalizeFilter(params.planSubject);
+    const normGrade = normalizeFilter(params.planGrade);
+    const normBim = normalizeBimester(targetBimester);
     lessonItems = params.items.filter(
       (item) =>
-        normalizeLookupText(item.disciplina) === normSubj &&
-        normalizeLookupText(item.ano) === normGrade &&
-        normalizeLookupText(item.bimestre) === normBim
+        normalizeFilter(item.disciplina) === normSubj &&
+        normalizeFilter(item.ano) === normGrade &&
+        normalizeBimester(item.bimestre) === normBim
     );
     lessonKeys = lessonItems.map((l) => `oficial|${l.id}`);
   }
@@ -639,7 +656,7 @@ function compileSingleBimesterData(params: BuildTemplateContextParams, targetBim
   });
 
   const weeks = mapGeneratedWeeks(fullWeeks, params.options);
-  const aulas = buildLessonRows(lessonItems, weeks.length, params.options.includeSkillCodes);
+  const aulas = buildLessonRows(lessonItems, weeks, params.options.includeSkillCodes);
   return { weeks, aulas };
 }
 
@@ -952,12 +969,55 @@ export function getRowFieldValue(row: AnyTemplateRow, colKey: TemplateColumnKey)
     case 'objetivos':
       return l.objetivos;
     case 'estrategia':
-      return 'Aula expositiva dialogada com material digital';
+      return l.estrategia || 'Aula expositiva dialogada com material digital';
     case 'avaliacao':
-      return 'Participação e resolução de atividades propostas';
+      return l.avaliacao || 'Participação e resolução de atividades propostas';
     default:
       return '';
   }
+}
+
+export function interpolateInlineTags(text: string, context: TemplatePlanContext): string {
+  if (!text || !text.includes('{{')) return text;
+  return text.replace(/\{\{\s*([#/]?[a-zA-Z0-9_\u00C0-\u017F\s-]+?)\s*\}\}/g, (fullMatch, rawTag: string) => {
+    const normTag = normalizeTagName(rawTag);
+    if (Object.prototype.hasOwnProperty.call(context.tagLookup, normTag)) {
+      return context.tagLookup[normTag];
+    }
+    return fullMatch;
+  });
+}
+
+export function resolveLoopTagPeriodicity(rawTag: string): PlanPeriodicity | null {
+  const lower = String(rawTag || '').trim().toLowerCase();
+  if (lower === '#semestres') return 'semestral';
+  if (lower === '#bimestres') return 'bimestral';
+  if (lower === '#meses') return 'mensal';
+  if (lower === '#quinzenas') return 'quinzenal';
+  if (lower === '#semanas') return 'semanal';
+  if (lower === '#aulas') return 'por-aula';
+  return null;
+}
+
+export function buildAllRowFieldsRecord(item: AnyTemplateRow): Record<TemplateColumnKey, string> {
+  return {
+    bimestre_col: getRowFieldValue(item, 'bimestre_col'),
+    mes: getRowFieldValue(item, 'mes'),
+    quinzena: getRowFieldValue(item, 'quinzena'),
+    semana: getRowFieldValue(item, 'semana'),
+    semanas_grupo: getRowFieldValue(item, 'semanas_grupo'),
+    periodo: getRowFieldValue(item, 'periodo'),
+    aulas: getRowFieldValue(item, 'aulas'),
+    numero: getRowFieldValue(item, 'numero'),
+    aula: getRowFieldValue(item, 'aula'),
+    titulo: getRowFieldValue(item, 'titulo'),
+    conteudos: getRowFieldValue(item, 'conteudos'),
+    habilidades: getRowFieldValue(item, 'habilidades'),
+    objetivos: getRowFieldValue(item, 'objetivos'),
+    estrategia: getRowFieldValue(item, 'estrategia'),
+    avaliacao: getRowFieldValue(item, 'avaliacao'),
+    ignore: '',
+  };
 }
 
 export function buildFilledFileName(

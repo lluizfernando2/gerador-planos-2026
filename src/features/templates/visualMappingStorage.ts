@@ -103,3 +103,70 @@ export function deleteSavedVisualMapping(fingerprint: string): SavedVisualMappin
   }
   return nextList;
 }
+
+export function serializeVisualMappingPreset(entry: {
+  fingerprint: string;
+  label: string;
+  fileName: string;
+  fileType: TemplateFileType;
+  periodicity: PlanPeriodicity;
+  semesterBimesters?: string[];
+  mapping: VisualMappingState;
+}): string {
+  const payload = {
+    schema: 'curriculo-priorizado-template-map-v3',
+    exportedAt: new Date().toISOString(),
+    fingerprint: entry.fingerprint,
+    label: entry.label.trim().slice(0, 80) || entry.fileName.replace(/\.(docx|xlsx)$/i, ''),
+    fileName: entry.fileName,
+    fileType: entry.fileType,
+    periodicity: entry.periodicity,
+    semesterBimesters: entry.semesterBimesters ? [...entry.semesterBimesters] : undefined,
+    mapping: normalizeVisualMappingState(entry.mapping),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseVisualMappingPreset(jsonText: string): {
+  label: string;
+  fileType?: TemplateFileType;
+  periodicity?: PlanPeriodicity;
+  semesterBimesters?: string[];
+  mapping: VisualMappingState;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error('O arquivo JSON de mapeamento é inválido.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Formato de mapeamento não reconhecido.');
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const rawMapping = obj.mapping && typeof obj.mapping === 'object' ? obj.mapping : obj;
+  if (!isValidMappingObject(rawMapping)) {
+    throw new Error('O arquivo JSON não contém vínculos válidos de template (scalarBindings / tableBindings).');
+  }
+
+  const validModes: PlanPeriodicity[] = ['semestral', 'bimestral', 'mensal', 'quinzenal', 'semanal', 'por-aula'];
+  const periodicity = validModes.includes(obj.periodicity as PlanPeriodicity)
+    ? (obj.periodicity as PlanPeriodicity)
+    : undefined;
+  const fileType =
+    obj.fileType === 'docx' || obj.fileType === 'xlsx' ? (obj.fileType as TemplateFileType) : undefined;
+  const semesterBimesters = Array.isArray(obj.semesterBimesters)
+    ? obj.semesterBimesters.filter((b): b is string => typeof b === 'string')
+    : undefined;
+  const label = typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim().slice(0, 80) : 'Mapa Importado';
+
+  return {
+    label,
+    fileType,
+    periodicity,
+    semesterBimesters,
+    mapping: normalizeVisualMappingState(rawMapping),
+  };
+}

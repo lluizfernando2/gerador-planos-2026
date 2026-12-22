@@ -13,13 +13,25 @@ import { detectScalarFieldFromLabel, getRowFieldValue } from './templateContextB
 import { PLAN_PERIODICITY_META } from './planPeriodicityEngine';
 
 export type VisualInsertMode = 'smart' | 'replace' | 'append';
-export type MultiTagSeparator = 'newline' | 'dash' | 'space';
+export type MultiTagSeparator = 'newline' | 'dash' | 'pipe' | 'slash' | 'comma' | 'colon' | 'space';
+
+export const ALL_MULTI_TAG_SEPARATORS: MultiTagSeparator[] = [
+  'newline',
+  'dash',
+  'pipe',
+  'slash',
+  'comma',
+  'colon',
+  'space',
+];
 
 export interface VisualScalarBinding {
   fields: TemplateScalarKey[];
   separator: MultiTagSeparator;
   insertMode: VisualInsertMode;
   origin: 'auto' | 'manual' | 'saved';
+  prefix?: string;
+  suffix?: string;
   /** Legacy compatibility field (kept optional for v1 callers/tests) */
   fieldKey?: TemplateScalarKey;
 }
@@ -27,6 +39,8 @@ export interface VisualScalarBinding {
 export interface VisualColumnCellBinding {
   keys: TemplateColumnKey[];
   separator: MultiTagSeparator;
+  prefix?: string;
+  suffix?: string;
 }
 
 export interface VisualTableRowBinding {
@@ -34,11 +48,14 @@ export interface VisualTableRowBinding {
   rowMode: TemplateRowMode;
   columnBindings: Record<number, VisualColumnCellBinding>;
   origin: 'auto' | 'manual' | 'saved';
+  trimTrailingBlankRows?: boolean;
 }
 
 export interface VisualMappingState {
   scalarBindings: Record<string, VisualScalarBinding>;
   tableBindings: Record<string, VisualTableRowBinding>;
+  /** Direct free-text or inline-{{tag}} overrides keyed by cell/paragraph address */
+  textOverrides?: Record<string, string>;
 }
 
 export interface VisualDocxParagraph {
@@ -57,6 +74,8 @@ export interface VisualDocxCell {
   rowIndex: number;
   colIndex: number;
   colSpan: number;
+  rowSpan?: number;
+  isMergedSlave?: boolean;
   text: string;
   fillHex?: string;
   isBold: boolean;
@@ -228,10 +247,10 @@ export function getBlockColorClasses(category: BlockCategory): {
 } {
   if (category === 'identificacao') {
     return {
-      chip: 'bg-zinc-100 dark:bg-zinc-800/90 text-zinc-900 dark:text-zinc-100',
-      chipBorder: 'border-zinc-300 dark:border-zinc-600',
-      dot: 'bg-zinc-600',
-      ring: 'ring-zinc-500',
+      chip: 'bg-[#F1EFEA] dark:bg-zinc-800/90 text-[#1F1E1B] dark:text-zinc-100',
+      chipBorder: 'border-[#D5D0C5] dark:border-zinc-600',
+      dot: 'bg-[#57534E]',
+      ring: 'ring-[#57534E]',
     };
   }
   const meta = PLAN_PERIODICITY_META[category];
@@ -275,28 +294,90 @@ export function findColumnBlockDef(colKey: TemplateColumnKey, rowMode?: PlanPeri
   );
 }
 
+export function isValidMultiTagSeparator(val: unknown): val is MultiTagSeparator {
+  return typeof val === 'string' && (ALL_MULTI_TAG_SEPARATORS as string[]).includes(val);
+}
+
 export function getSeparatorString(sep: MultiTagSeparator): string {
-  if (sep === 'dash') return ' — ';
-  if (sep === 'space') return ' ';
-  return '\n';
+  switch (sep) {
+    case 'dash':
+      return ' — ';
+    case 'pipe':
+      return ' | ';
+    case 'slash':
+      return ' / ';
+    case 'comma':
+      return ', ';
+    case 'colon':
+      return ': ';
+    case 'space':
+      return ' ';
+    case 'newline':
+    default:
+      return '\n';
+  }
 }
 
 export function getSeparatorShortLabel(sep: MultiTagSeparator): string {
-  if (sep === 'dash') return '—';
-  if (sep === 'space') return '␣';
-  return '↵';
+  switch (sep) {
+    case 'dash':
+      return '—';
+    case 'pipe':
+      return '|';
+    case 'slash':
+      return '/';
+    case 'comma':
+      return ',';
+    case 'colon':
+      return ':';
+    case 'space':
+      return '␣';
+    case 'newline':
+    default:
+      return '↵';
+  }
 }
 
 export function getSeparatorFullLabel(sep: MultiTagSeparator): string {
-  if (sep === 'dash') return 'Traço ( — )';
-  if (sep === 'space') return 'Espaço';
-  return 'Quebra de linha';
+  switch (sep) {
+    case 'dash':
+      return 'Traço ( — )';
+    case 'pipe':
+      return 'Barra vertical ( | )';
+    case 'slash':
+      return 'Barra diagonal ( / )';
+    case 'comma':
+      return 'Vírgula ( , )';
+    case 'colon':
+      return 'Dois-pontos ( : )';
+    case 'space':
+      return 'Espaço ( ␣ )';
+    case 'newline':
+    default:
+      return 'Quebra de linha ( ↵ )';
+  }
 }
 
 export function cycleMultiTagSeparator(sep: MultiTagSeparator): MultiTagSeparator {
-  if (sep === 'newline') return 'dash';
-  if (sep === 'dash') return 'space';
-  return 'newline';
+  const idx = ALL_MULTI_TAG_SEPARATORS.indexOf(sep);
+  if (idx < 0) return 'newline';
+  return ALL_MULTI_TAG_SEPARATORS[(idx + 1) % ALL_MULTI_TAG_SEPARATORS.length];
+}
+
+export function reorderBindingItems<T>(items: T[], fromIndex: number, toIndex: number): T[] {
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= items.length ||
+    toIndex >= items.length ||
+    fromIndex === toIndex
+  ) {
+    return items;
+  }
+  const copy = [...items];
+  const [moved] = copy.splice(fromIndex, 1);
+  copy.splice(toIndex, 0, moved);
+  return copy;
 }
 
 export function getScalarBindingFields(binding: VisualScalarBinding): TemplateScalarKey[] {
@@ -315,10 +396,12 @@ export function resolveScalarBindingValue(
 ): string {
   const fields = getScalarBindingFields(binding);
   const sep = getSeparatorString(binding.separator || 'dash');
-  return fields
+  const core = fields
     .map((key) => context.scalars[key])
     .filter((v): v is string => Boolean(v && v.trim()))
     .join(sep);
+  if (!core) return '';
+  return `${binding.prefix || ''}${core}${binding.suffix || ''}`;
 }
 
 export function resolveColumnCellBindingValue(
@@ -330,11 +413,13 @@ export function resolveColumnCellBindingValue(
     return cellBinding === 'ignore' ? '' : getRowFieldValue(row, cellBinding);
   }
   const sep = getSeparatorString(cellBinding.separator || 'newline');
-  return cellBinding.keys
+  const core = cellBinding.keys
     .filter((k) => k !== 'ignore')
     .map((k) => getRowFieldValue(row, k))
     .filter((v) => Boolean(v && v.trim()))
     .join(sep);
+  if (!core) return '';
+  return `${cellBinding.prefix || ''}${core}${cellBinding.suffix || ''}`;
 }
 
 export function isPlaceholderOrBlank(text: string): boolean {
@@ -419,12 +504,13 @@ export function createEmptyVisualMapping(): VisualMappingState {
   return {
     scalarBindings: {},
     tableBindings: {},
+    textOverrides: {},
   };
 }
 
 /**
- * Normalizes both v1 (single fieldKey / single colKey string) and v2 (multi-tag arrays)
- * mapping structures safely so saved mappings never break across upgrades.
+ * Normalizes both v1 (single fieldKey / single colKey string), v2 (multi-tag arrays),
+ * and v3 (prefix/suffix + direct textOverrides + extended separators) safely.
  */
 export function normalizeVisualMappingState(raw: unknown): VisualMappingState {
   const result = createEmptyVisualMapping();
@@ -442,10 +528,9 @@ export function normalizeVisualMappingState(raw: unknown): VisualMappingState {
         : [];
       if (fields.length === 0) return;
 
-      const separator: MultiTagSeparator =
-        b.separator === 'newline' || b.separator === 'dash' || b.separator === 'space'
-          ? b.separator
-          : 'dash';
+      const separator: MultiTagSeparator = isValidMultiTagSeparator(b.separator)
+        ? b.separator
+        : 'dash';
       const insertMode: VisualInsertMode =
         b.insertMode === 'replace' || b.insertMode === 'append' || b.insertMode === 'smart'
           ? b.insertMode
@@ -459,6 +544,8 @@ export function normalizeVisualMappingState(raw: unknown): VisualMappingState {
         separator,
         insertMode,
         origin,
+        ...(typeof b.prefix === 'string' && b.prefix.length > 0 ? { prefix: b.prefix } : {}),
+        ...(typeof b.suffix === 'string' && b.suffix.length > 0 ? { suffix: b.suffix } : {}),
       };
     });
   }
@@ -489,10 +576,9 @@ export function normalizeVisualMappingState(raw: unknown): VisualMappingState {
           if (keys.length > 0) {
             normalizedCols[colIdx] = {
               keys,
-              separator:
-                cv.separator === 'newline' || cv.separator === 'dash' || cv.separator === 'space'
-                  ? cv.separator
-                  : 'newline',
+              separator: isValidMultiTagSeparator(cv.separator) ? cv.separator : 'newline',
+              ...(typeof cv.prefix === 'string' && cv.prefix.length > 0 ? { prefix: cv.prefix } : {}),
+              ...(typeof cv.suffix === 'string' && cv.suffix.length > 0 ? { suffix: cv.suffix } : {}),
             };
           }
         }
@@ -508,9 +594,21 @@ export function normalizeVisualMappingState(raw: unknown): VisualMappingState {
           rowMode,
           columnBindings: normalizedCols,
           origin: tb.origin === 'auto' || tb.origin === 'manual' || tb.origin === 'saved' ? tb.origin : 'manual',
+          trimTrailingBlankRows:
+            typeof tb.trimTrailingBlankRows === 'boolean' ? tb.trimTrailingBlankRows : true,
         };
       }
     });
+  }
+
+  if (obj.textOverrides && typeof obj.textOverrides === 'object') {
+    const cleanOverrides: Record<string, string> = {};
+    Object.entries(obj.textOverrides as Record<string, unknown>).forEach(([addr, text]) => {
+      if (typeof text === 'string') {
+        cleanOverrides[addr] = text;
+      }
+    });
+    result.textOverrides = cleanOverrides;
   }
 
   return result;
@@ -544,6 +642,7 @@ export function cloneVisualMapping(state: VisualMappingState): VisualMappingStat
         },
       ])
     ),
+    textOverrides: state.textOverrides ? { ...state.textOverrides } : {},
   };
 }
 
@@ -551,7 +650,9 @@ export function countVisualBindings(state: VisualMappingState): {
   scalarCount: number;
   columnCount: number;
   tableCount: number;
+  textOverrideCount: number;
   total: number;
+  editableTotal: number;
 } {
   const scalarCount = Object.values(state.scalarBindings).reduce(
     (sum, b) => sum + getScalarBindingFields(b).length,
@@ -569,10 +670,14 @@ export function countVisualBindings(state: VisualMappingState): {
       ),
     0
   );
+  const textOverrideCount = state.textOverrides ? Object.keys(state.textOverrides).length : 0;
+  const total = scalarCount + columnCount;
   return {
     scalarCount,
     columnCount,
     tableCount: tableEntries.length,
-    total: scalarCount + columnCount,
+    textOverrideCount,
+    total,
+    editableTotal: total + textOverrideCount,
   };
 }

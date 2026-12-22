@@ -1,12 +1,15 @@
 import JSZip from 'jszip';
 import {
+  buildAllRowFieldsRecord,
   buildFilledFileName,
   detectColumnKeyFromHeader,
   detectScalarFieldFromLabel,
   getDatasetForPeriodicity,
   getRowFieldValue,
   isKnownTemplateTag,
+  LOOP_TAG_NAMES,
   normalizeTagName,
+  resolveLoopTagPeriodicity,
   resolveRowTagAlias,
   resolveScalarTagAlias,
   SCALAR_FIELD_LABELS,
@@ -77,6 +80,98 @@ function getDirectChildrenByLocalName(parent: Element, localName: string): Eleme
 function getElementText(el: Element): string {
   const tNodes = getElementsByWordLocalName(el, 't');
   return tNodes.map((n) => n.textContent || '').join('');
+}
+
+function getStructuredParagraphText(pEl: Element): string {
+  const chunks: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    const local = el.localName || el.nodeName.replace(/^w:/, '');
+    if (local === 't') {
+      chunks.push(el.textContent || '');
+      return;
+    }
+    if (local === 'br' || local === 'cr') {
+      chunks.push('\n');
+      return;
+    }
+    if (local === 'tab') {
+      chunks.push(' ');
+      return;
+    }
+    for (let i = 0; i < el.childNodes.length; i++) {
+      walk(el.childNodes[i]);
+    }
+  };
+  walk(pEl);
+  return chunks
+    .join('')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .trim();
+}
+
+function getStructuredCellText(cellEl: Element): string {
+  const paragraphs = getDirectChildrenByLocalName(cellEl, 'p');
+  if (paragraphs.length === 0) {
+    return getElementText(cellEl).replace(/\s+/g, ' ').trim();
+  }
+  return paragraphs
+    .map((p) => getStructuredParagraphText(p))
+    .filter((line, idx, arr) => line.length > 0 || (arr.length === 1 && idx === 0))
+    .join('\n')
+    .trim();
+}
+
+/**
+ * Collects block-level `<w:p>` and `<w:tbl>` elements in document order,
+ * transparently traversing Word `<w:sdt><w:sdtContent>` content controls.
+ */
+function collectWordContainerBlocks(
+  containerEl: Element
+): { paragraphs: Element[]; tables: Element[]; ordered: Array<{ kind: 'p' | 'tbl'; el: Element; index: number }> } {
+  const paragraphs: Element[] = [];
+  const tables: Element[] = [];
+  const ordered: Array<{ kind: 'p' | 'tbl'; el: Element; index: number }> = [];
+
+  const visitChildren = (parent: Element) => {
+    for (let i = 0; i < parent.childNodes.length; i++) {
+      const node = parent.childNodes[i];
+      if (node.nodeType !== 1) continue;
+      const el = node as Element;
+      const local = el.localName || el.nodeName.replace(/^w:/, '');
+      if (local === 'p') {
+        const index = paragraphs.length;
+        paragraphs.push(el);
+        ordered.push({ kind: 'p', el, index });
+      } else if (local === 'tbl') {
+        const index = tables.length;
+        tables.push(el);
+        ordered.push({ kind: 'tbl', el, index });
+      } else if (local === 'sdt') {
+        const sdtContents = getDirectChildrenByLocalName(el, 'sdtContent');
+        sdtContents.forEach(visitChildren);
+      }
+    }
+  };
+
+  visitChildren(containerEl);
+  return { paragraphs, tables, ordered };
+}
+
+function writeTextToParagraph(doc: Document, pEl: Element, value: string): void {
+  const runs = getDirectChildrenByLocalName(pEl, 'r');
+  const firstRun = runs[0] || doc.createElementNS(WORD_NS, 'w:r');
+  if (!runs[0]) {
+    pEl.appendChild(firstRun);
+  } else {
+    for (let k = 1; k < runs.length; k++) {
+      pEl.removeChild(runs[k]);
+    }
+  }
+  writeTextToRun(doc, firstRun, value);
 }
 
 function isPlaceholderValue(text: string): boolean {
@@ -243,17 +338,17 @@ function inspectTable(tableEl: Element, tableIndex: number): DetectedTableInfo |
   const rows = getDirectChildrenByLocalName(tableEl, 'tr');
   if (rows.length === 0) return null;
 
-  // 1. Check for explicit loop tags (`{{#semanas}}`, `{{#aulas}}`) or row-level tags in any row
+  // 1. Check for explicit loop tags (`{{#semestres}}`, `{{#meses}}`, `{{#quinzenas}}`, `{{#semanas}}`, `{{#aulas}}`) or row-level tags
   for (let rIdx = 0; rIdx < rows.length; rIdx++) {
     const rowCells = getDirectChildrenByLocalName(rows[rIdx], 'tc');
     const rowText = rowCells.map((c) => getElementText(c)).join(' ');
     const tags = extractTagsFromText(rowText);
 
-    const hasSemanasLoop = tags.some((t) => t.toLowerCase() === '#semanas');
-    const hasAulasLoop = tags.some((t) => t.toLowerCase() === '#aulas');
+    const explicitLoopMode =
+      tags.map((t) => resolveLoopTagPeriodicity(t)).find((m): m is PlanPeriodicity => m !== null) || null;
     const rowColumnTags = tags.map((t) => resolveRowTagAlias(t)).filter((k): k is TemplateColumnKey => k !== null);
 
-    if (hasSemanasLoop || hasAulasLoop || rowColumnTags.length >= 2) {
+    if (explicitLoopMode || rowColumnTags.length >= 2) {
       const headerRowIndex = rIdx > 0 ? rIdx - 1 : 0;
       const headerCells = getDirectChildrenByLocalName(rows[headerRowIndex], 'tc');
       const columns: DetectedTableColumn[] = rowCells.map((cell, cIdx) => {
@@ -274,10 +369,18 @@ function inspectTable(tableEl: Element, tableIndex: number): DetectedTableInfo |
         };
       });
 
-      const loopType: 'semanas' | 'aulas' = hasAulasLoop
-        ? 'aulas'
-        : hasSemanasLoop
-        ? 'semanas'
+      const inferredLoopType: PlanPeriodicity | 'semanas' | 'aulas' = explicitLoopMode
+        ? explicitLoopMode === 'por-aula'
+          ? 'aulas'
+          : explicitLoopMode === 'semanal'
+          ? 'semanas'
+          : explicitLoopMode
+        : columns.some((c) => c.suggestedKey === 'quinzena')
+        ? 'quinzenal'
+        : columns.some((c) => c.suggestedKey === 'mes')
+        ? 'mensal'
+        : columns.some((c) => c.suggestedKey === 'bimestre_col')
+        ? 'semestral'
         : columns.some((c) => c.suggestedKey === 'titulo' || c.suggestedKey === 'aula') &&
           !columns.some((c) => c.suggestedKey === 'periodo' || c.suggestedKey === 'estrategia')
         ? 'aulas'
@@ -291,7 +394,7 @@ function inspectTable(tableEl: Element, tableIndex: number): DetectedTableInfo |
         templateRowIndex: rIdx,
         existingDataRows: Math.max(1, rows.length - rIdx),
         hasLoopTags: true,
-        loopType,
+        loopType: inferredLoopType,
         columns,
       };
     }
@@ -508,7 +611,7 @@ function replaceTagsInRowElement(
       const nextText = currentText.replace(TAG_REGEX, (fullMatch, rawTag: string) => {
         const trimmed = rawTag.trim();
         const lower = trimmed.toLowerCase();
-        if (lower === '#semanas' || lower === '/semanas' || lower === '#aulas' || lower === '/aulas') {
+        if (LOOP_TAG_NAMES.has(lower)) {
           touched = true;
           return '';
         }
@@ -558,36 +661,40 @@ export async function fillDocxTemplate(
   let tablesFilled = 0;
   let rowsInserted = 0;
 
-  const applyScalarBindingsToContainer = (
+  const applyScalarAndTextOverridesToContainer = (
     doc: Document,
     containerEl: Element | undefined,
     pPrefix: string,
     tblPrefix: string
   ) => {
     if (!normalizedVisualMapping || !containerEl) return;
-    const directParagraphs = getDirectChildrenByLocalName(containerEl, 'p');
-    const tblElements = getDirectChildrenByLocalName(containerEl, 'tbl');
+    const { paragraphs: directParagraphs, tables: tblElements } = collectWordContainerBlocks(containerEl);
+    const overrides = normalizedVisualMapping.textOverrides || {};
+    const touchedAddresses = new Set<string>([
+      ...Object.keys(overrides).filter((a) => a.startsWith(pPrefix) || a.startsWith(tblPrefix)),
+      ...Object.keys(normalizedVisualMapping.scalarBindings).filter(
+        (a) => a.startsWith(pPrefix) || a.startsWith(tblPrefix)
+      ),
+    ]);
 
-    Object.entries(normalizedVisualMapping.scalarBindings).forEach(([address, binding]) => {
-      const value = resolveScalarBindingValue(binding, context);
-      if (!value) return;
+    touchedAddresses.forEach((address) => {
+      const hasOverride = Object.prototype.hasOwnProperty.call(overrides, address);
+      const overrideText = hasOverride ? overrides[address] : undefined;
+      const binding = normalizedVisualMapping.scalarBindings[address];
+      const scalarValue = binding ? resolveScalarBindingValue(binding, context) : '';
+
+      if (!hasOverride && !scalarValue) return;
 
       if (address.startsWith(pPrefix)) {
         const pIdx = parseInt(address.slice(pPrefix.length), 10);
         const pEl = Number.isFinite(pIdx) ? directParagraphs[pIdx] : undefined;
         if (pEl) {
-          const currentText = getElementText(pEl);
-          const nextText = applySmartTextInsertion(currentText, value, binding.insertMode);
-          const runs = getDirectChildrenByLocalName(pEl, 'r');
-          const firstRun = runs[0] || doc.createElementNS(WORD_NS, 'w:r');
-          if (!runs[0]) {
-            pEl.appendChild(firstRun);
-          } else {
-            for (let k = 1; k < runs.length; k++) {
-              pEl.removeChild(runs[k]);
-            }
-          }
-          writeTextToRun(doc, firstRun, nextText);
+          const baseText = hasOverride ? (overrideText ?? '') : getStructuredParagraphText(pEl);
+          const nextText =
+            binding && scalarValue
+              ? applySmartTextInsertion(baseText, scalarValue, binding.insertMode)
+              : baseText;
+          writeTextToParagraph(doc, pEl, nextText);
           headerFieldsFilled++;
         }
         return;
@@ -606,12 +713,91 @@ export async function fillDocxTemplate(
           if (!row) return;
           const cell = getDirectChildrenByLocalName(row, 'tc')[cIdx];
           if (!cell) return;
-          const currentText = getElementText(cell);
-          const nextText = applySmartTextInsertion(currentText, value, binding.insertMode);
+          const baseText = hasOverride ? (overrideText ?? '') : getStructuredCellText(cell);
+          const nextText =
+            binding && scalarValue
+              ? applySmartTextInsertion(baseText, scalarValue, binding.insertMode)
+              : baseText;
           writeTextToCell(doc, cell, nextText);
           headerFieldsFilled++;
         }
       }
+    });
+  };
+
+  const applyTableBindingsToContainer = (
+    doc: Document,
+    containerEl: Element | undefined,
+    tableIdPrefix: string,
+    trackScheduleSet?: Set<number>
+  ) => {
+    if (!normalizedVisualMapping || !containerEl) return;
+    const { tables: tblElements } = collectWordContainerBlocks(containerEl);
+
+    Object.entries(normalizedVisualMapping.tableBindings).forEach(([tableId, tb]) => {
+      if (!tableId.startsWith(tableIdPrefix)) return;
+      const suffix = tableId.slice(tableIdPrefix.length);
+      if (!/^\d+$/.test(suffix)) return;
+      const tIdx = parseInt(suffix, 10);
+      const tbl = tblElements[tIdx];
+      if (!tbl) return;
+
+      const activeCols = Object.entries(tb.columnBindings)
+        .map(([colStr, colBinding]) => ({ colIndex: parseInt(colStr, 10), colBinding }))
+        .filter((entry) => entry.colBinding.keys.some((k) => k !== 'ignore'));
+      if (activeCols.length === 0) return;
+
+      trackScheduleSet?.add(tIdx);
+      const rows = getDirectChildrenByLocalName(tbl, 'tr');
+      const dataset = getDatasetForPeriodicity(context, tb.rowMode);
+      if (dataset.length === 0 || rows.length === 0) return;
+
+      const clampedTplIdx = Math.min(Math.max(0, tb.templateRowIndex), rows.length - 1);
+      const templateRow = rows[clampedTplIdx];
+      if (!templateRow) return;
+
+      // Collect reusable blank rows directly after template row (if any)
+      const reusableRows: Element[] = [templateRow];
+      for (let r = clampedTplIdx + 1; r < rows.length; r++) {
+        const text = getDirectChildrenByLocalName(rows[r], 'tc')
+          .map((c) => getElementText(c))
+          .join('');
+        if (isPlaceholderValue(text)) {
+          reusableRows.push(rows[r]);
+        } else {
+          break;
+        }
+      }
+
+      const templateCloneBase = templateRow.cloneNode(true) as Element;
+      const lastReusable = reusableRows[reusableRows.length - 1];
+      const insertBeforeNode = lastReusable.nextSibling;
+
+      dataset.forEach((item, idx) => {
+        let targetRow: Element;
+        if (idx < reusableRows.length) {
+          targetRow = reusableRows[idx];
+        } else {
+          targetRow = templateCloneBase.cloneNode(true) as Element;
+          tbl.insertBefore(targetRow, insertBeforeNode);
+        }
+
+        const cells = getDirectChildrenByLocalName(targetRow, 'tc');
+        activeCols.forEach(({ colIndex, colBinding }) => {
+          if (cells[colIndex]) {
+            writeTextToCell(doc, cells[colIndex], resolveColumnCellBindingValue(colBinding, item));
+          }
+        });
+        rowsInserted++;
+      });
+
+      if (tb.trimTrailingBlankRows && reusableRows.length > dataset.length) {
+        for (let extra = dataset.length; extra < reusableRows.length; extra++) {
+          reusableRows[extra].parentNode?.removeChild(reusableRows[extra]);
+        }
+      }
+
+      tablesFilled++;
     });
   };
 
@@ -623,15 +809,27 @@ export async function fillDocxTemplate(
     const allParagraphs = getElementsByWordLocalName(doc, 'p');
     allParagraphs.forEach((p) => coalesceSplitTagsInParagraph(p));
 
-    // 1B. Apply visual scalar bindings to Word Headers & Footers when present
+    // 1B. Apply visual scalar bindings, direct text overrides & repeating tables to Word Headers & Footers
     if (normalizedVisualMapping && path !== 'word/document.xml') {
       const hIdx = headerPaths.indexOf(path);
       if (hIdx >= 0) {
-        applyScalarBindingsToContainer(doc, doc.documentElement, `docx:hdr:${hIdx}:p:`, `docx:hdr:${hIdx}:tbl:`);
+        applyScalarAndTextOverridesToContainer(
+          doc,
+          doc.documentElement,
+          `docx:hdr:${hIdx}:p:`,
+          `docx:hdr:${hIdx}:tbl:`
+        );
+        applyTableBindingsToContainer(doc, doc.documentElement, `docx-hdr-${hIdx}-table-`);
       }
       const fIdx = footerPaths.indexOf(path);
       if (fIdx >= 0) {
-        applyScalarBindingsToContainer(doc, doc.documentElement, `docx:ftr:${fIdx}:p:`, `docx:ftr:${fIdx}:tbl:`);
+        applyScalarAndTextOverridesToContainer(
+          doc,
+          doc.documentElement,
+          `docx:ftr:${fIdx}:p:`,
+          `docx:ftr:${fIdx}:tbl:`
+        );
+        applyTableBindingsToContainer(doc, doc.documentElement, `docx-ftr-${fIdx}-table-`);
       }
     }
 
@@ -643,68 +841,11 @@ export async function fillDocxTemplate(
       const directParagraphs = bodyEl ? getDirectChildrenByLocalName(bodyEl, 'p') : [];
 
       if (normalizedVisualMapping) {
-        // 2A. Visual-coordinate mode: apply explicit multi-tag scalar bindings BEFORE cloning repeating table rows
-        applyScalarBindingsToContainer(doc, bodyEl, 'docx:p:', 'docx:tbl:');
+        // 2A. Visual-coordinate mode: apply explicit multi-tag scalar bindings & direct text edits BEFORE cloning repeating table rows
+        applyScalarAndTextOverridesToContainer(doc, bodyEl, 'docx:p:', 'docx:tbl:');
 
         // 2B. Apply explicit visual table repeating row bindings across all 6 periodicities
-        Object.entries(normalizedVisualMapping.tableBindings).forEach(([tableId, tb]) => {
-          const match = tableId.match(/^docx-table-(\d+)$/);
-          if (!match) return;
-          const tIdx = parseInt(match[1], 10);
-          const tbl = tblElements[tIdx];
-          if (!tbl) return;
-
-          const activeCols = Object.entries(tb.columnBindings)
-            .map(([colStr, colBinding]) => ({ colIndex: parseInt(colStr, 10), colBinding }))
-            .filter((entry) => entry.colBinding.keys.some((k) => k !== 'ignore'));
-          if (activeCols.length === 0) return;
-
-          scheduleTableIndices.add(tIdx);
-          const rows = getDirectChildrenByLocalName(tbl, 'tr');
-          const dataset = getDatasetForPeriodicity(context, tb.rowMode);
-          if (dataset.length === 0 || rows.length === 0) return;
-
-          const clampedTplIdx = Math.min(Math.max(0, tb.templateRowIndex), rows.length - 1);
-          const templateRow = rows[clampedTplIdx];
-          if (!templateRow) return;
-
-          // Collect reusable blank rows directly after template row (if any)
-          const reusableRows: Element[] = [templateRow];
-          for (let r = clampedTplIdx + 1; r < rows.length; r++) {
-            const text = getDirectChildrenByLocalName(rows[r], 'tc')
-              .map((c) => getElementText(c))
-              .join('');
-            if (isPlaceholderValue(text)) {
-              reusableRows.push(rows[r]);
-            } else {
-              break;
-            }
-          }
-
-          const templateCloneBase = templateRow.cloneNode(true) as Element;
-          const lastReusable = reusableRows[reusableRows.length - 1];
-          const insertBeforeNode = lastReusable.nextSibling;
-
-          dataset.forEach((item, idx) => {
-            let targetRow: Element;
-            if (idx < reusableRows.length) {
-              targetRow = reusableRows[idx];
-            } else {
-              targetRow = templateCloneBase.cloneNode(true) as Element;
-              tbl.insertBefore(targetRow, insertBeforeNode);
-            }
-
-            const cells = getDirectChildrenByLocalName(targetRow, 'tc');
-            activeCols.forEach(({ colIndex, colBinding }) => {
-              if (cells[colIndex]) {
-                writeTextToCell(doc, cells[colIndex], resolveColumnCellBindingValue(colBinding, item));
-              }
-            });
-            rowsInserted++;
-          });
-
-          tablesFilled++;
-        });
+        applyTableBindingsToContainer(doc, bodyEl, 'docx-table-', scheduleTableIndices);
       } else {
       tblElements.forEach((tbl, tIdx) => {
         const tableInfo = inspectTable(tbl, tIdx);
@@ -712,8 +853,15 @@ export async function fillDocxTemplate(
         scheduleTableIndices.add(tIdx);
 
         const rows = getDirectChildrenByLocalName(tbl, 'tr');
-        const effectiveMode = tableInfo.hasLoopTags && tableInfo.loopType ? tableInfo.loopType : options.rowMode === 'por-aula' ? 'aulas' : 'semanas';
-        const dataset = effectiveMode === 'aulas' ? context.aulas : context.semanas;
+        const resolvedPeriodicity: PlanPeriodicity =
+          tableInfo.hasLoopTags && tableInfo.loopType
+            ? tableInfo.loopType === 'aulas'
+              ? 'por-aula'
+              : tableInfo.loopType === 'semanas'
+              ? 'semanal'
+              : tableInfo.loopType
+            : options.rowMode;
+        const dataset = getDatasetForPeriodicity(context, resolvedPeriodicity);
         if (dataset.length === 0) return;
 
         if (tableInfo.hasLoopTags) {
@@ -723,19 +871,7 @@ export async function fillDocxTemplate(
           const insertBeforeNode = templateRow.nextSibling;
           dataset.forEach((item) => {
             const clonedRow = templateRow.cloneNode(true) as Element;
-            const rowData: Record<string, string> = {
-              semana: getRowFieldValue(item, 'semana'),
-              periodo: getRowFieldValue(item, 'periodo'),
-              aulas: getRowFieldValue(item, 'aulas'),
-              numero: getRowFieldValue(item, 'numero'),
-              aula: getRowFieldValue(item, 'aula'),
-              titulo: getRowFieldValue(item, 'titulo'),
-              conteudos: getRowFieldValue(item, 'conteudos'),
-              habilidades: getRowFieldValue(item, 'habilidades'),
-              objetivos: getRowFieldValue(item, 'objetivos'),
-              estrategia: getRowFieldValue(item, 'estrategia'),
-              avaliacao: getRowFieldValue(item, 'avaliacao'),
-            };
+            const rowData = buildAllRowFieldsRecord(item);
             tagsReplaced += replaceTagsInRowElement(doc, clonedRow, rowData, context.tagLookup);
             tbl.insertBefore(clonedRow, insertBeforeNode);
             rowsInserted++;
@@ -959,6 +1095,15 @@ function getWordCellColSpan(cellEl: Element): number {
   return Number.isFinite(val) && val > 1 ? val : 1;
 }
 
+function getWordCellVMergeState(cellEl: Element): 'none' | 'restart' | 'continue' {
+  const tcPr = getDirectChildrenByLocalName(cellEl, 'tcPr')[0];
+  if (!tcPr) return 'none';
+  const vMerge = getDirectChildrenByLocalName(tcPr, 'vMerge')[0];
+  if (!vMerge) return 'none';
+  const val = (vMerge.getAttribute('w:val') || vMerge.getAttribute('val') || '').toLowerCase();
+  return val === 'restart' ? 'restart' : 'continue';
+}
+
 /**
  * Extracts a structured visual representation of a `.docx` file — including Headers,
  * Body (paragraphs & tables), and Footers — plus automatic 6-type periodicity detection.
@@ -985,18 +1130,14 @@ export async function extractVisualDocxModel(
     isBody: boolean
   ): VisualDocxBlock[] => {
     const blocks: VisualDocxBlock[] = [];
-    let pCounter = 0;
-    let tCounter = 0;
+    const { ordered } = collectWordContainerBlocks(containerEl);
 
-    for (let i = 0; i < containerEl.childNodes.length; i++) {
-      const node = containerEl.childNodes[i];
-      if (node.nodeType !== 1) continue;
-      const el = node as Element;
-      const local = el.localName || el.nodeName.replace(/^w:/, '');
+    for (const entry of ordered) {
+      const el = entry.el;
 
-      if (local === 'p') {
-        const pIdx = pCounter++;
-        const text = getElementText(el).replace(/\s+/g, ' ').trim();
+      if (entry.kind === 'p') {
+        const pIdx = entry.index;
+        const text = getStructuredParagraphText(el);
         const address = `${pPrefix}${pIdx}`;
         if (text) collectedTextParts.push(text);
 
@@ -1046,8 +1187,8 @@ export async function extractVisualDocxModel(
             }
           }
         }
-      } else if (local === 'tbl') {
-        const tIdx = tCounter++;
+      } else if (entry.kind === 'tbl') {
+        const tIdx = entry.index;
         const tableId = `${tableIdPrefix}${tIdx}`;
         const trEls = getDirectChildrenByLocalName(el, 'tr');
         const rows: VisualDocxRow[] = [];
@@ -1055,27 +1196,53 @@ export async function extractVisualDocxModel(
 
         if (isBody) signatureParts.push(`t${tIdx}:${trEls.length}`);
 
+        // Track active vertical merges keyed by grid column start position
+        const activeVMergeByGridCol = new Map<number, VisualDocxCell>();
+
         trEls.forEach((trEl, rIdx) => {
           const tcEls = getDirectChildrenByLocalName(trEl, 'tc');
+          let gridColCursor = 0;
           const cells: VisualDocxCell[] = tcEls.map((tcEl, cIdx) => {
             const firstP = getDirectChildrenByLocalName(tcEl, 'p')[0];
-            const text = getElementText(tcEl).replace(/\s+/g, ' ').trim();
-            if (text) {
+            const text = getStructuredCellText(tcEl);
+            const colSpan = getWordCellColSpan(tcEl);
+            const vMergeState = getWordCellVMergeState(tcEl);
+            const currentGridCol = gridColCursor;
+            gridColCursor += colSpan;
+
+            if (text && vMergeState !== 'continue') {
               collectedTextParts.push(text);
               if (rIdx <= 1) collectedTableHeaders.push(text);
             }
-            return {
+
+            const cellObj: VisualDocxCell = {
               address: `${tblPrefix}${tIdx}:r:${rIdx}:c:${cIdx}`,
               tableId,
               tableIndex: tIdx,
               rowIndex: rIdx,
               colIndex: cIdx,
-              colSpan: getWordCellColSpan(tcEl),
+              colSpan,
+              rowSpan: 1,
+              isMergedSlave: false,
               text,
               fillHex: getWordCellFillHex(tcEl),
               isBold: isWordElementBold(tcEl),
               align: getWordAlign(firstP),
             };
+
+            if (vMergeState === 'restart') {
+              activeVMergeByGridCol.set(currentGridCol, cellObj);
+            } else if (vMergeState === 'continue') {
+              const master = activeVMergeByGridCol.get(currentGridCol);
+              if (master) {
+                master.rowSpan = (master.rowSpan || 1) + 1;
+                cellObj.isMergedSlave = true;
+              }
+            } else {
+              activeVMergeByGridCol.delete(currentGridCol);
+            }
+
+            return cellObj;
           });
 
           if (isBody && rIdx === 0) {
@@ -1085,6 +1252,7 @@ export async function extractVisualDocxModel(
           // Auto-map scalar tags & auto-labels in non-schedule tables
           if (!isScheduleTbl) {
             cells.forEach((cell, cIdx) => {
+              if (cell.isMergedSlave) return;
               const text = cell.text;
               if (!text) return;
               const tags = extractTagsFromText(text);
@@ -1112,7 +1280,10 @@ export async function extractVisualDocxModel(
                 if (matched) {
                   const nextCell = cells[cIdx + 1];
                   const hasEmptyAdj = Boolean(
-                    nextCell && isPlaceholderValue(nextCell.text) && !nextCell.text.includes('{{')
+                    nextCell &&
+                      !nextCell.isMergedSlave &&
+                      isPlaceholderValue(nextCell.text) &&
+                      !nextCell.text.includes('{{')
                   );
                   if (valuePart === '' && hasEmptyAdj && nextCell) {
                     initialAutoMapping.scalarBindings[nextCell.address] = {
@@ -1237,12 +1408,15 @@ export async function extractVisualDocxModel(
           ? 'por-aula'
           : tblInfo.loopType === 'semanas'
           ? 'semanal'
+          : tblInfo.loopType
+          ? tblInfo.loopType
           : periodicityDetection.detected;
       initialAutoMapping.tableBindings[tblInfo.id] = {
         templateRowIndex: tblInfo.templateRowIndex,
         rowMode: inferredRowMode,
         columnBindings,
         origin: 'auto',
+        trimTrailingBlankRows: false,
       };
     }
   });

@@ -16,9 +16,13 @@ import {
   findSavedVisualMapping,
   generateStarterDocxTemplate,
   generateStarterXlsxTemplate,
+  interpolateInlineTags,
   listSavedVisualMappings,
+  parseVisualMappingPreset,
+  reorderBindingItems,
   sanitizeSpreadsheetText,
   saveVisualMapping,
+  serializeVisualMappingPreset,
   validateTemplateFile,
 } from '../features/templates';
 import type { TemplateFillOptions, VisualMappingState } from '../features/templates';
@@ -534,5 +538,89 @@ describe('Offline Custom Template Engine (.docx & .xlsx)', () => {
     deleteSavedVisualMapping('docx_testfp1');
     expect(findSavedVisualMapping('docx_testfp1')).toBeNull();
     expect(listSavedVisualMappings().length).toBe(0);
+  });
+
+  it('supports direct inline textOverrides, inline {{tag}} expressions, prefix/suffix, tag reordering, and SDT/vMerge Word XML', async () => {
+    const bodyXml = `
+      <w:sdt>
+        <w:sdtContent>
+          <w:p><w:r><w:t>Título Original</w:t></w:r></w:p>
+        </w:sdtContent>
+      </w:sdt>
+      <w:tbl>
+        <w:tr>
+          <w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>Bloco Mesclado</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>Quinzena</w:t></w:r></w:p></w:tc>
+        </w:tr>
+        <w:tr>
+          <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>{{#quinzenas}}{{quinzena}}{{/quinzenas}}</w:t></w:r></w:p></w:tc>
+        </w:tr>
+      </w:tbl>
+    `;
+    const buf = await createMinimalDocxBuffer(bodyXml);
+    const model = await extractVisualDocxModel(buf, 'sdt_vmerge_quinzenal.docx');
+
+    // Paragraph inside <w:sdt> was discovered cleanly
+    expect(model.docxBlocks?.some((b) => b.kind === 'paragraph' && b.text === 'Título Original')).toBe(true);
+
+    // Vertical merge computed rowSpan=2 on master and isMergedSlave=true on continuation cell
+    const tblBlock = model.docxBlocks?.find((b) => b.kind === 'table');
+    expect(tblBlock && tblBlock.kind === 'table' ? tblBlock.rows[0].cells[0].rowSpan : 0).toBe(2);
+    expect(tblBlock && tblBlock.kind === 'table' ? tblBlock.rows[1].cells[0].isMergedSlave : false).toBe(true);
+
+    const reordered = reorderBindingItems(['serie', 'disciplina', 'bimestre'] as const, 1, 0);
+    expect(reordered).toEqual(['disciplina', 'serie', 'bimestre']);
+
+    const ctx = getMath6B4Context({ schoolName: 'E.E. Ateliê', docenteName: 'Prof. Helena' });
+    expect(interpolateInlineTags('Plano {{disciplina}} — {{escola}}', ctx)).toBe('Plano Matemática — E.E. Ateliê');
+
+    const advancedMapping: VisualMappingState = {
+      scalarBindings: {
+        'docx:tbl:0:r:0:c:0': {
+          fields: ['docente', 'serie'],
+          separator: 'pipe',
+          prefix: 'Coord.: ',
+          suffix: ' (SP)',
+          insertMode: 'replace',
+          origin: 'manual',
+        },
+      },
+      tableBindings: {
+        'docx-table-0': {
+          templateRowIndex: 1,
+          rowMode: 'quinzenal',
+          columnBindings: {
+            1: { keys: ['quinzena', 'periodo'], separator: 'colon', prefix: '• ' },
+          },
+          origin: 'manual',
+          trimTrailingBlankRows: true,
+        },
+      },
+      textOverrides: {
+        'docx:p:0': ' Planejamento Oficial de {{disciplina}} ({{ano_letivo}})'.trim(),
+      },
+    };
+
+    const jsonPreset = serializeVisualMappingPreset({
+      fingerprint: model.fingerprint,
+      label: 'Preset Ateliê',
+      fileName: model.fileName,
+      fileType: 'docx',
+      periodicity: 'quinzenal',
+      mapping: advancedMapping,
+    });
+    const parsedPreset = parseVisualMappingPreset(jsonPreset);
+    expect(parsedPreset.label).toBe('Preset Ateliê');
+    expect(parsedPreset.mapping.textOverrides?.['docx:p:0']).toContain('{{disciplina}}');
+    expect(parsedPreset.mapping.scalarBindings['docx:tbl:0:r:0:c:0']?.prefix).toBe('Coord.: ');
+
+    const filled = await fillDocxTemplate(buf, 'sdt_vmerge_quinzenal.docx', ctx, DEFAULT_OPTIONS, {}, parsedPreset.mapping);
+    const outZip = await JSZip.loadAsync(await filled.blob.arrayBuffer());
+    const outXml = await outZip.files['word/document.xml'].async('string');
+
+    expect(outXml).toContain('Planejamento Oficial de Matemática (2026)');
+    expect(outXml).toContain('Coord.: Prof. Helena | 6º Ano (SP)');
+    expect(outXml).toContain('• 1ª Quinzena:');
   });
 });

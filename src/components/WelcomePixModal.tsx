@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Copy, Check, Heart, Sparkles, QrCode, ArrowRight } from 'lucide-react';
+import { X, Copy, Check, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
 import { pixService } from '../features/pix/pixService';
 
@@ -20,18 +20,18 @@ export const WelcomePixModal: React.FC<WelcomePixModalProps> = ({ isOpen, onClos
     key: PIX_KEY,
     name: 'APOIO PROFESSOR',
     city: 'SAO PAULO',
-    txtId: 'COXINHASUCO'
+    txtId: 'COXINHASUCO',
   });
 
   useEffect(() => {
     let isMounted = true;
     QRCode.toDataURL(pixPayload, {
-      width: 260,
+      width: 240,
       margin: 1.5,
       color: {
-        dark: '#0f172a',
-        light: '#ffffff'
-      }
+        dark: '#1A1A18',
+        light: '#FFFFFF',
+      },
     })
       .then((url) => {
         if (isMounted) setQrCodeDataUrl(url);
@@ -81,99 +81,76 @@ export const WelcomePixModal: React.FC<WelcomePixModalProps> = ({ isOpen, onClos
   };
 
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="welcome-modal-title"
     >
-      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transform transition-all animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col">
-        
-        {/* Header with warm festive gradient */}
-        <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 p-5 sm:p-6 text-white relative shrink-0">
+      <div className="relative w-full max-w-md bg-[var(--bg-card)] rounded-lg shadow-xl border border-[var(--border-subtle)] overflow-hidden max-h-[92vh] flex flex-col text-[var(--ink-primary)]">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0">
+          <h2 id="welcome-modal-title" className="text-base font-semibold tracking-tight">
+            Apoie o projeto
+          </h2>
           <button
+            type="button"
             onClick={handleClose}
-            className="absolute top-4 right-4 p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/20 transition cursor-pointer"
-            aria-label="Fechar pop-up"
+            className="ui-btn ui-btn-ghost w-8 px-0"
+            aria-label="Fechar janela"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
-
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-2xl shadow-inner shrink-0">
-              🥟🥤
-            </div>
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-bold tracking-wide uppercase text-amber-100 mb-1">
-                <Sparkles className="w-3 h-3 text-amber-200" />
-                Boas-Vindas ao Currículo Priorizado
-              </div>
-              <h2 id="welcome-modal-title" className="text-xl sm:text-2xl font-black tracking-tight leading-tight">
-                Olá, Professor(a)!
-              </h2>
-            </div>
-          </div>
-
-          <p className="mt-3 text-sm font-medium text-amber-50/95 leading-relaxed bg-black/10 rounded-xl p-3 border border-white/10">
-            &ldquo;Caso você acha que eu mereça uma coxinha e um suco&rdquo;
-          </p>
         </div>
 
-        {/* Content body */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-          
-          <div className="text-center text-xs text-slate-600 dark:text-slate-300">
-            Esse aplicativo foi desenvolvido e mantido com carinho para facilitar o seu planejamento pedagógico e otimizar suas aulas. Se o material te ajudou no dia a dia, qualquer apoio é muito bem-vindo! ❤️
-          </div>
+        {/* Body */}
+        <div className="px-6 py-5 overflow-y-auto atelier-scroll space-y-4">
+          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+            Esta ferramenta é gratuita e mantida de forma independente para poupar horas do planejamento docente na rede estadual. Se ela ajudou na sua rotina — e você achar que vale uma coxinha e um suco — qualquer contribuição pelo Pix é muito bem-vinda.
+          </p>
 
-          {/* QR Code Card */}
-          <div className="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/80 flex flex-col items-center">
-            <div className="bg-white p-3 rounded-2xl shadow-md border border-slate-200/80 mb-3 relative">
+          {/* QR Code */}
+          <div className="bg-[var(--bg-inset)] rounded-md p-4 border border-[var(--border-subtle)] flex flex-col items-center">
+            <div className="paper-scope bg-white p-2.5 rounded-md border border-[var(--border-subtle)] mb-2.5">
               {qrCodeDataUrl ? (
                 <img
                   src={qrCodeDataUrl}
                   alt="QR Code Pix"
-                  className="w-48 h-48 sm:w-52 sm:h-52 object-contain rounded-lg"
+                  className="w-44 h-44 object-contain"
                 />
               ) : (
-                <div className="w-48 h-48 sm:w-52 sm:h-52 flex items-center justify-center bg-slate-100 rounded-lg text-slate-400">
-                  <QrCode className="w-12 h-12 animate-pulse" />
+                <div className="w-44 h-44 flex items-center justify-center bg-zinc-100 text-zinc-400">
+                  <QrCode className="w-10 h-10 animate-pulse" />
                 </div>
               )}
-              <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-[10px] font-extrabold uppercase px-3 py-0.5 rounded-full shadow-xs flex items-center gap-1 shrink-0 whitespace-nowrap">
-                <Check className="w-3 h-3" /> Pix Oficial
-              </div>
             </div>
-
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-2">
-              Aponte a câmera do aplicativo do seu banco para escanear
+            <span className="text-[11px] text-[var(--ink-muted)] text-center">
+              Escaneie o QR Code no aplicativo do seu banco
             </span>
           </div>
 
-          {/* Pix Key Display & Copy Action */}
-          <div className="space-y-2.5">
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-              Chave Pix (Aleatória / Copiar e Colar):
-            </label>
-            
-            <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-              <code className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 truncate flex-1 select-all">
+          {/* Chave Pix */}
+          <div className="space-y-2">
+            <label className="ui-label mb-1">Chave Pix aleatória</label>
+
+            <div className="flex items-center gap-2 bg-[var(--bg-elevated)] p-2 rounded-md border border-[var(--border-strong)]">
+              <code className="text-xs font-mono text-[var(--ink-primary)] truncate flex-1 select-all">
                 {PIX_KEY}
               </code>
               <button
                 type="button"
                 onClick={handleCopyKey}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shrink-0 shadow-xs cursor-pointer active:scale-95"
+                className="ui-btn ui-btn-primary shrink-0"
               >
                 {copiedKey ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-white" />
-                    <span>Copiado!</span>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Copiada</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar Chave</span>
+                    <span>Copiar</span>
                   </>
                 )}
               </button>
@@ -182,55 +159,44 @@ export const WelcomePixModal: React.FC<WelcomePixModalProps> = ({ isOpen, onClos
             <button
               type="button"
               onClick={handleCopyPayload}
-              className="w-full py-2 px-3 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-800 dark:text-amber-300 rounded-xl text-xs font-bold border border-amber-200 dark:border-amber-800/60 transition flex items-center justify-center gap-2 cursor-pointer"
+              className="ui-btn ui-btn-secondary w-full h-9"
             >
               {copiedPayload ? (
                 <>
-                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Código Copia e Cola Copiado com Sucesso!</span>
+                  <Check className="w-3.5 h-3.5 text-[var(--success)]" />
+                  <span>Código Pix copiado</span>
                 </>
               ) : (
                 <>
-                  <Copy className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>Copiar Código Pix Completo (Copia e Cola)</span>
+                  <Copy className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+                  <span>Copiar código Pix (Copia e Cola)</span>
                 </>
               )}
             </button>
           </div>
 
-          {/* Checkbox: Don't show again */}
-          <div className="flex items-center gap-2 pt-1">
+          <label className="flex items-center gap-2 pt-1 text-xs text-[var(--ink-secondary)] cursor-pointer select-none">
             <input
               type="checkbox"
-              id="dontShowAgain"
               checked={dontShowAgain}
               onChange={(e) => setDontShowAgain(e.target.checked)}
-              className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
+              className="rounded border-[var(--border-strong)] cursor-pointer"
             />
-            <label htmlFor="dontShowAgain" className="text-xs text-slate-500 dark:text-slate-400 cursor-pointer select-none">
-              Não exibir esta mensagem automaticamente ao abrir
-            </label>
-          </div>
-
+            <span>Não exibir automaticamente nas próximas visitas</span>
+          </label>
         </div>
 
-        {/* Footer actions */}
-        <div className="p-4 sm:p-5 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 gap-3">
-          <div className="text-[11px] text-slate-400 flex items-center gap-1">
-            <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
-            <span>Gratidão pelo apoio!</span>
-          </div>
-
+        {/* Footer */}
+        <div className="px-6 py-3.5 bg-[var(--bg-inset)] border-t border-[var(--border-subtle)] flex items-center justify-between shrink-0 gap-3">
+          <span className="text-xs text-[var(--ink-muted)]">Obrigado pelo apoio.</span>
           <button
             type="button"
             onClick={handleClose}
-            className="px-5 py-2.5 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-md cursor-pointer active:scale-95"
+            className="ui-btn ui-btn-primary"
           >
-            <span>Acessar Plataforma</span>
-            <ArrowRight className="w-4 h-4" />
+            Continuar
           </button>
         </div>
-
       </div>
     </div>
   );

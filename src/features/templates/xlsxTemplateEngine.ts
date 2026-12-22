@@ -1,13 +1,16 @@
 import ExcelJS from 'exceljs';
 import type { Cell, Row, Worksheet } from 'exceljs';
 import {
+  buildAllRowFieldsRecord,
   buildFilledFileName,
   detectColumnKeyFromHeader,
   detectScalarFieldFromLabel,
   getDatasetForPeriodicity,
   getRowFieldValue,
   isKnownTemplateTag,
+  LOOP_TAG_NAMES,
   normalizeTagName,
+  resolveLoopTagPeriodicity,
   resolveRowTagAlias,
   resolveScalarTagAlias,
   sanitizeSpreadsheetText,
@@ -118,7 +121,7 @@ function inspectWorksheetTable(sheet: Worksheet, sheetIndex: number): DetectedTa
   const maxCol = Math.min(Math.max(sheet.columnCount || 0, 12), MAX_SCAN_COLS);
   if (maxRow === 0) return null;
 
-  // 1. Check for explicit row/loop tags (`{{#semanas}}`, `{{#aulas}}`, or >= 2 row tags in a row)
+  // 1. Check for explicit row/loop tags (`{{#semestres}}`, `{{#meses}}`, `{{#quinzenas}}`, `{{#semanas}}`, `{{#aulas}}`, or >= 2 row tags in a row)
   for (let r = 1; r <= maxRow; r++) {
     const row = sheet.getRow(r);
     const cellTexts: string[] = [];
@@ -127,11 +130,11 @@ function inspectWorksheetTable(sheet: Worksheet, sheetIndex: number): DetectedTa
     }
     const rowJoined = cellTexts.join(' ');
     const tags = extractTagsFromText(rowJoined);
-    const hasSemanasLoop = tags.some((t) => t.toLowerCase() === '#semanas');
-    const hasAulasLoop = tags.some((t) => t.toLowerCase() === '#aulas');
+    const explicitLoopMode =
+      tags.map((t) => resolveLoopTagPeriodicity(t)).find((m): m is PlanPeriodicity => m !== null) || null;
     const rowColTags = tags.map((t) => resolveRowTagAlias(t)).filter((k): k is TemplateColumnKey => k !== null);
 
-    if (hasSemanasLoop || hasAulasLoop || rowColTags.length >= 2) {
+    if (explicitLoopMode || rowColTags.length >= 2) {
       const headerRowIndex = r > 1 ? r - 1 : 1;
       const headerRow = sheet.getRow(headerRowIndex);
       const columns: DetectedTableColumn[] = [];
@@ -158,10 +161,18 @@ function inspectWorksheetTable(sheet: Worksheet, sheetIndex: number): DetectedTa
         });
       }
 
-      const loopType: 'semanas' | 'aulas' = hasAulasLoop
-        ? 'aulas'
-        : hasSemanasLoop
-        ? 'semanas'
+      const inferredLoopType: PlanPeriodicity | 'semanas' | 'aulas' = explicitLoopMode
+        ? explicitLoopMode === 'por-aula'
+          ? 'aulas'
+          : explicitLoopMode === 'semanal'
+          ? 'semanas'
+          : explicitLoopMode
+        : columns.some((c) => c.suggestedKey === 'quinzena')
+        ? 'quinzenal'
+        : columns.some((c) => c.suggestedKey === 'mes')
+        ? 'mensal'
+        : columns.some((c) => c.suggestedKey === 'bimestre_col')
+        ? 'semestral'
         : columns.some((c) => c.suggestedKey === 'titulo' || c.suggestedKey === 'aula') &&
           !columns.some((c) => c.suggestedKey === 'periodo' || c.suggestedKey === 'estrategia')
         ? 'aulas'
@@ -176,7 +187,7 @@ function inspectWorksheetTable(sheet: Worksheet, sheetIndex: number): DetectedTa
         templateRowIndex: r,
         existingDataRows: 1,
         hasLoopTags: true,
-        loopType,
+        loopType: inferredLoopType,
         columns,
       };
     }
@@ -377,20 +388,36 @@ export async function fillXlsxTemplate(
     const tableId = `xlsx-sheet-${sheetIdx}`;
 
     if (normalizedVisualMapping) {
-      // 1A. Apply explicit visual multi-tag scalar cell bindings BEFORE row splicing
-      Object.entries(normalizedVisualMapping.scalarBindings).forEach(([address, binding]) => {
+      // 1A. Apply explicit visual multi-tag scalar cell bindings & direct text overrides BEFORE row splicing
+      const overrides = normalizedVisualMapping.textOverrides || {};
+      const sheetPrefix = `xlsx:s:${sheetIdx}:`;
+      const touchedAddresses = new Set<string>([
+        ...Object.keys(overrides).filter((a) => a.startsWith(sheetPrefix)),
+        ...Object.keys(normalizedVisualMapping.scalarBindings).filter((a) => a.startsWith(sheetPrefix)),
+      ]);
+
+      touchedAddresses.forEach((address) => {
         const match = address.match(/^xlsx:s:(\d+):r:(\d+):c:(\d+)$/);
         if (!match) return;
         const sIdx = parseInt(match[1], 10);
         if (sIdx !== sheetIdx) return;
         const r = parseInt(match[2], 10);
         const c = parseInt(match[3], 10);
-        const value = resolveScalarBindingValue(binding, context);
-        if (!value) return;
+
+        const hasOverride = Object.prototype.hasOwnProperty.call(overrides, address);
+        const overrideText = hasOverride ? overrides[address] : undefined;
+        const binding = normalizedVisualMapping.scalarBindings[address];
+        const scalarValue = binding ? resolveScalarBindingValue(binding, context) : '';
+
+        if (!hasOverride && !scalarValue) return;
 
         const cell = sheet.getRow(r).getCell(c);
-        const currentText = getCellText(cell);
-        const nextText = applySmartTextInsertion(currentText, value, binding.insertMode);
+        const baseText = hasOverride ? (overrideText ?? '') : getCellText(cell);
+        const nextText =
+          binding && scalarValue
+            ? applySmartTextInsertion(baseText, scalarValue, binding.insertMode)
+            : baseText;
+
         cell.value = sanitizeSpreadsheetText(nextText);
         if (nextText.includes('\n')) {
           cell.alignment = { ...(cell.alignment || {}), wrapText: true };
@@ -410,12 +437,18 @@ export async function fillXlsxTemplate(
           const startRowIdx = Math.max(1, tb.templateRowIndex);
           const styleSourceRow = sheet.getRow(startRowIdx);
 
-          // Count existing blank/template rows directly at and below startRowIdx
+          // Count existing blank/template rows directly below startRowIdx across ALL columns so footer text in any column is preserved
           let reusableCount = 1;
-          for (let r = startRowIdx + 1; r <= Math.min(sheet.rowCount || 0, startRowIdx + dataset.length + 5); r++) {
+          for (let r = startRowIdx + 1; r <= Math.min(sheet.rowCount || 0, startRowIdx + dataset.length + 12); r++) {
             const row = sheet.getRow(r);
-            const joined = activeCols.map((col) => getCellText(row.getCell(col.colIndex))).join('');
-            if (isPlaceholderValue(joined)) {
+            let allColsBlank = true;
+            for (let c = 1; c <= maxCol; c++) {
+              if (!isPlaceholderValue(getCellText(row.getCell(c)))) {
+                allColsBlank = false;
+                break;
+              }
+            }
+            if (allColsBlank) {
               reusableCount++;
             } else {
               break;
@@ -427,6 +460,8 @@ export async function fillXlsxTemplate(
             const insertAt = startRowIdx + reusableCount;
             const emptyRows = Array.from({ length: rowsToInsert }, () => []);
             sheet.spliceRows(insertAt, 0, ...emptyRows);
+          } else if (tb.trimTrailingBlankRows && reusableCount > dataset.length) {
+            sheet.spliceRows(startRowIdx + dataset.length, reusableCount - dataset.length);
           }
 
           dataset.forEach((item, idx) => {
@@ -492,13 +527,15 @@ export async function fillXlsxTemplate(
 
     // 2. Fill detected schedule / lessons table
     if (detectedTable) {
-      const effectiveMode =
+      const resolvedPeriodicity: PlanPeriodicity =
         detectedTable.hasLoopTags && detectedTable.loopType
-          ? detectedTable.loopType
-          : options.rowMode === 'por-aula'
-          ? 'aulas'
-          : 'semanas';
-      const dataset = effectiveMode === 'aulas' ? context.aulas : context.semanas;
+          ? detectedTable.loopType === 'aulas'
+            ? 'por-aula'
+            : detectedTable.loopType === 'semanas'
+            ? 'semanal'
+            : detectedTable.loopType
+          : options.rowMode;
+      const dataset = getDatasetForPeriodicity(context, resolvedPeriodicity);
 
       if (dataset.length > 0) {
         if (detectedTable.hasLoopTags) {
@@ -521,19 +558,7 @@ export async function fillXlsxTemplate(
               cloneRowStyle(templateRow, targetRow, maxCol);
             }
 
-            const rowData: Record<string, string> = {
-              semana: getRowFieldValue(item, 'semana'),
-              periodo: getRowFieldValue(item, 'periodo'),
-              aulas: getRowFieldValue(item, 'aulas'),
-              numero: getRowFieldValue(item, 'numero'),
-              aula: getRowFieldValue(item, 'aula'),
-              titulo: getRowFieldValue(item, 'titulo'),
-              conteudos: getRowFieldValue(item, 'conteudos'),
-              habilidades: getRowFieldValue(item, 'habilidades'),
-              objetivos: getRowFieldValue(item, 'objetivos'),
-              estrategia: getRowFieldValue(item, 'estrategia'),
-              avaliacao: getRowFieldValue(item, 'avaliacao'),
-            };
+            const rowData = buildAllRowFieldsRecord(item);
 
             const writtenTexts: string[] = [];
             for (let c = 1; c <= maxCol; c++) {
@@ -544,7 +569,7 @@ export async function fillXlsxTemplate(
                 const filled = rawCellText.replace(TAG_REGEX, (fullMatch, rawTag: string) => {
                   const trimmed = rawTag.trim();
                   const lower = trimmed.toLowerCase();
-                  if (lower === '#semanas' || lower === '/semanas' || lower === '#aulas' || lower === '/aulas') {
+                  if (LOOP_TAG_NAMES.has(lower)) {
                     return '';
                   }
                   const rowColKey = resolveRowTagAlias(trimmed);
@@ -899,6 +924,8 @@ export async function extractVisualXlsxModel(
           ? 'por-aula'
           : detectedTable.loopType === 'semanas'
           ? 'semanal'
+          : detectedTable.loopType
+          ? detectedTable.loopType
           : periodicityDetection.detected;
 
       initialAutoMapping.tableBindings[detectedTable.id] = {
@@ -906,6 +933,7 @@ export async function extractVisualXlsxModel(
         rowMode: inferredRowMode,
         columnBindings: colBindings,
         origin: 'auto',
+        trimTrailingBlankRows: false,
       };
     }
   });

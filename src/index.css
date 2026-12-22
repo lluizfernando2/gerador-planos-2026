@@ -1,26 +1,311 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Sistema visual — Currículo Priorizado
+ * -------------------------------------
+ * Uma família tipográfica (Public Sans), uma cor de ação (azul caneta),
+ * uma cor de marcação (seleções no editor de templates) e cores de estado.
+ * Superfícies planas, bordas finas, sombras só onde existe elevação real
+ * (folha A4, modais, toasts). Tudo é derivado das variáveis abaixo.
+ */
+
 @theme {
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-space: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Playfair Display", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-space: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+/* Tema claro (também reaplicado dentro de .paper-scope, que simula papel) */
+:root,
+.paper-scope {
+  color-scheme: light;
+
+  --bg-ground: #F4F4F1;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-inset: #EEEEEA;
+  --border-subtle: #E2E2DD;
+  --border-strong: #CBCBC4;
+  --ink-primary: #1A1A18;
+  --ink-secondary: #4D4D48;
+  --ink-muted: #76766F;
+
+  /* Ação principal — azul caneta */
+  --accent: #2645A6;
+  --accent-strong: #1B3380;
+  --accent-soft: #EDF1FB;
+  --accent-border: #C5D0EE;
+  --accent-solid: #2645A6;
+  --accent-solid-hover: #1E3889;
+
+  /* Marcação — seleção ativa no editor e destaques pontuais */
+  --mark: #B5401C;
+  --mark-strong: #8C3013;
+  --mark-soft: #FBEEE8;
+  --mark-border: #EDC5B6;
+  --mark-solid: #B5401C;
+  --mark-solid-hover: #983516;
+
+  /* Estados */
+  --success: #1E6A47;
+  --success-soft: #EAF4EE;
+  --success-border: #B9DBC7;
+  --success-solid: #1E6A47;
+  --success-solid-hover: #175638;
+
+  --warn-ink: #7A4A0C;
+  --warn-strong: #5E3907;
+  --warn-soft: #FBF5EA;
+  --warn-border: #E8D3A6;
+
+  --focus-ring: rgba(38, 69, 166, 0.35);
+  --paper-shadow: 0 1px 2px rgba(20, 20, 18, 0.06), 0 8px 24px -8px rgba(20, 20, 18, 0.14);
+
+  /* Aliases legados (mantidos por compatibilidade) */
+  --accent-editorial: var(--mark);
+  --accent-editorial-soft: var(--mark-soft);
+  --accent-ink: var(--accent);
+  --accent-ink-soft: var(--accent-soft);
+  --accent-sage: var(--success);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg-ground: #111214;
+  --bg-card: #18191C;
+  --bg-elevated: #1E1F23;
+  --bg-inset: #0D0E10;
+  --border-subtle: #2A2C31;
+  --border-strong: #3B3E45;
+  --ink-primary: #ECECE8;
+  --ink-secondary: #A7A7A0;
+  --ink-muted: #76766F;
+
+  --accent: #93AAF2;
+  --accent-strong: #B8C7F7;
+  --accent-soft: rgba(147, 170, 242, 0.12);
+  --accent-border: rgba(147, 170, 242, 0.32);
+  --accent-solid: #3656C2;
+  --accent-solid-hover: #4566D0;
+
+  --mark: #F0916F;
+  --mark-strong: #F6B39A;
+  --mark-soft: rgba(240, 145, 111, 0.13);
+  --mark-border: rgba(240, 145, 111, 0.35);
+  --mark-solid: #C2512B;
+  --mark-solid-hover: #D0603A;
+
+  --success: #64C496;
+  --success-soft: rgba(100, 196, 150, 0.12);
+  --success-border: rgba(100, 196, 150, 0.3);
+  --success-solid: #23794F;
+  --success-solid-hover: #2A8A5B;
+
+  --warn-ink: #E8C27C;
+  --warn-strong: #F2D7A3;
+  --warn-soft: rgba(232, 194, 124, 0.08);
+  --warn-border: rgba(232, 194, 124, 0.28);
+
+  --focus-ring: rgba(147, 170, 242, 0.45);
+  --paper-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -10px rgba(0, 0, 0, 0.7);
+}
+
+/* A folha simulada é sempre papel branco, mesmo no tema escuro */
+.paper-scope {
+  color: var(--ink-primary);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: var(--bg-ground);
+    color: var(--ink-primary);
+    accent-color: var(--accent-solid);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    font-feature-settings: "tnum" 0;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--ink-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Componentes base                                                    */
+/* ------------------------------------------------------------------ */
+@layer components {
+  .ui-panel {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+  }
+
+  .ui-panel-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .ui-panel-title {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .ui-panel-meta {
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ui-label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--ink-secondary);
+  }
+
+  .ui-input {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-elevated);
+    color: var(--ink-primary);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .ui-input::placeholder {
+    color: var(--ink-muted);
+  }
+
+  .ui-input:hover {
+    border-color: var(--ink-muted);
+  }
+
+  .ui-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  /* Controle segmentado: container + botões com aria-pressed */
+  .ui-seg {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 7px;
+    background-color: var(--bg-inset);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .ui-seg > button {
+    flex: 1 1 0%;
+    padding: 0.375rem 0.625rem;
+    border-radius: 5px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .ui-seg > button:hover {
+    color: var(--ink-primary);
+  }
+
+  .ui-seg > button[aria-pressed="true"] {
+    background-color: var(--bg-elevated);
+    color: var(--ink-primary);
+    font-weight: 600;
+    box-shadow: 0 0 0 1px var(--border-subtle), 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+
+  .ui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    height: 2rem;
+    padding: 0 0.75rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .ui-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .ui-btn-primary {
+    background-color: var(--accent-solid);
+    color: #FFFFFF;
+  }
+
+  .ui-btn-primary:not(:disabled):hover {
+    background-color: var(--accent-solid-hover);
+  }
+
+  .ui-btn-secondary {
+    background-color: var(--bg-elevated);
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .ui-btn-secondary:not(:disabled):hover {
+    background-color: var(--bg-inset);
+  }
+
+  .ui-btn-ghost {
+    background-color: transparent;
+    color: var(--ink-secondary);
+  }
+
+  .ui-btn-ghost:not(:disabled):hover {
+    background-color: var(--bg-inset);
+    color: var(--ink-primary);
+  }
+
+  .ui-notice {
+    border-radius: 8px;
+    border: 1px solid var(--warn-border);
+    background-color: var(--warn-soft);
+    color: var(--warn-ink);
   }
 }
 
@@ -28,16 +313,75 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Sharp borders style */
+/* Superfícies legadas — redesenhadas como painéis planos */
+.editorial-panel {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Rótulo pequeno de seção (antes: mono, caixa alta, espaçado) */
+.editorial-kicker {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-muted);
+}
+
+/* Área de visualização da folha (antes: grade pontilhada) */
+.atelier-drafting-mat {
+  background-color: var(--bg-inset);
+}
+
+.atelier-paper-sheet {
+  box-shadow: var(--paper-shadow);
+}
+
+/* Barras de rolagem discretas */
+.atelier-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.atelier-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.atelier-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.atelier-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted);
+  background-clip: content-box;
+}
+
+/* Estilo de bordas retas (preferência do usuário) */
 .style-sharp .rounded,
 .style-sharp .rounded-md,
 .style-sharp .rounded-lg,
 .style-sharp .rounded-xl,
 .style-sharp .rounded-2xl,
 .style-sharp .rounded-3xl,
+.style-sharp .ui-panel,
+.style-sharp .ui-btn,
+.style-sharp .ui-input,
 .style-sharp button,
 .style-sharp select,
 .style-sharp input,
 .style-sharp textarea {
   border-radius: 0px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

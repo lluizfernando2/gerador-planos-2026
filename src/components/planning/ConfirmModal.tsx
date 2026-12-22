@@ -28,23 +28,21 @@ export function ConfirmModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+          className="fixed inset-0 bg-black/55 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
         >
           <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
+            initial={{ scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            className="bg-white rounded-xl shadow-2xl border border-gray-200 max-w-md w-full p-6 space-y-4"
+            exit={{ scale: 0.97, opacity: 0 }}
+            className="bg-[var(--bg-card)] rounded-lg shadow-xl border border-[var(--border-subtle)] max-w-md w-full overflow-hidden text-[var(--ink-primary)]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-modal-title"
           >
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-amber-50 rounded-lg text-amber-600">
-                  <AlertTriangle className="h-5 w-5" />
-                </div>
-                <h3 id="confirm-modal-title" className="font-bold text-gray-800 text-base">
+            <div className="px-6 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="h-4 w-4 text-[var(--warn-ink)] shrink-0" />
+                <h3 id="confirm-modal-title" className="font-semibold text-[var(--ink-primary)] text-base">
                   {title}
                 </h3>
               </div>
@@ -52,26 +50,28 @@ export function ConfirmModal({
                 type="button"
                 onClick={onCancel}
                 aria-label="Fechar"
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-md hover:bg-gray-100 transition cursor-pointer"
+                className="ui-btn ui-btn-ghost w-8 px-0"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <p className="text-xs text-gray-600 leading-relaxed">{message}</p>
+            <div className="p-6">
+              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">{message}</p>
+            </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+            <div className="px-6 py-3.5 bg-[var(--bg-inset)] border-t border-[var(--border-subtle)] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={onCancel}
-                className="px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-lg transition cursor-pointer"
+                className="ui-btn ui-btn-ghost"
               >
                 {cancelLabel}
               </button>
               <button
                 type="button"
                 onClick={onConfirm}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-extrabold transition shadow-md cursor-pointer"
+                className="ui-btn ui-btn-primary"
               >
                 {confirmLabel}
               </button>

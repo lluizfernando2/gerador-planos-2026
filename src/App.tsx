@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { BookOpen, Check, AlertCircle, Loader2 } from 'lucide-react';
+import { Check, AlertCircle, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AcademicYear, CurriculumItem, MarginSettings, PlanFormat, WeekPlan } from './types';
 import GuidedTour from './components/GuidedTour';
@@ -12,9 +12,11 @@ import { saveToGoogleDocs } from './lib/googleDocsExport';
 import buildInfo from './buildInfo.json';
 import { normalizeFilter, normalizeBimester } from './features/curriculum/subjectCatalog';
 import {
+  getAvailableGradesForOfficialSubject,
   getCombinedCurriculumDataByYear,
   getOfficialCurriculumData,
   getImportedCurriculumData,
+  hasOfficial2027SubjectData,
   parseExcelCurriculumWorkbook,
 } from './features/curriculum/curriculumMappers';
 import {
@@ -68,6 +70,24 @@ const DEFAULT_DATES_BY_YEAR: Record<
   },
 };
 
+const CALENDAR_SUMMARY: Record<
+  AcademicYear,
+  Array<{ bimester: string; range: string; weeks: number; holidays: string }>
+> = {
+  '2026': [
+    { bimester: '1º Bimestre', range: '02/02 a 10/04/2026', weeks: 10, holidays: 'Carnaval 17/02 · Sexta-feira Santa 03/04' },
+    { bimester: '2º Bimestre', range: '22/04 a 03/07/2026', weeks: 10, holidays: 'Dia do Trabalho 01/05 · Corpus Christi 04/06' },
+    { bimester: '3º Bimestre', range: '24/07 a 02/10/2026', weeks: 10, holidays: 'Independência 07/09' },
+    { bimester: '4º Bimestre', range: '05/10 a 18/12/2026', weeks: 11, holidays: 'N. Sra. Aparecida 12/10 · Finados 02/11 · Consciência Negra 20/11' },
+  ],
+  '2027': [
+    { bimester: '1º Bimestre', range: '11/02 a 23/04/2027', weeks: 11, holidays: 'Sexta-feira Santa 26/03 · Tiradentes 21/04' },
+    { bimester: '2º Bimestre', range: '26/04 a 06/07/2027', weeks: 11, holidays: 'Dia do Trabalho 01/05 · Corpus Christi 27/05' },
+    { bimester: '3º Bimestre', range: '26/07 a 05/10/2027', weeks: 11, holidays: 'Independência 07/09' },
+    { bimester: '4º Bimestre', range: '06/10 a 22/12/2027', weeks: 12, holidays: 'N. Sra. Aparecida 12/10 · Finados 02/11 · Proclamação 15/11 · Consciência Negra 20/11' },
+  ],
+};
+
 export default function App() {
   const [academicYear, setAcademicYearState] = useState<AcademicYear>(() => {
     try {
@@ -107,9 +127,10 @@ export default function App() {
   const [uploadedFileName, setUploadedFileName] = useState('');
 
   // Selection filters for Plan Generator
-  const [planSubject, setPlanSubject] = useState('Matemática');
+  const [planSubject, setPlanSubject] = useState('Língua Portuguesa');
   const [planGrade, setPlanGrade] = useState('6º Ano');
-  const [planBimester, setPlanBimester] = useState('4º Bimestre');
+  const [planBimester, setPlanBimester] = useState('1º Bimestre');
+  const didMountFiltersRef = useRef(false);
 
   // Selected lesson keys for Plan Generator
   const [selectedPlanLessons, setSelectedPlanLessons] = useState<Set<string>>(new Set());
@@ -336,8 +357,12 @@ export default function App() {
     };
   }, [COMPILED_BUILD_NUMBER, COMPILED_BUILD_TIMESTAMP]);
 
-  // Synchronize filters when data source or segment changes
+  // Synchronize filters when data source or segment changes after initial mount
   useEffect(() => {
+    if (!didMountFiltersRef.current) {
+      didMountFiltersRef.current = true;
+      return;
+    }
     if (dataSource !== 'oficial') return;
 
     setSubjectCategory('FGB');
@@ -421,6 +446,23 @@ export default function App() {
         normalizeBimester(item.bimestre) === normalizeBimester(planBimester)
     );
   }, [planSubject, planGrade, planBimester, dataSource, selectedSegment, subjectCategory, uploadedDb, academicYear]);
+
+  const isMissing2027Subject =
+    dataSource === 'oficial' &&
+    academicYear === '2027' &&
+    !hasOfficial2027SubjectData(selectedSegment, subjectCategory, planSubject);
+
+  const availableGrades2027 =
+    dataSource === 'oficial' && academicYear === '2027' && !isMissing2027Subject
+      ? getAvailableGradesForOfficialSubject(selectedSegment, subjectCategory, planSubject, '2027')
+      : [];
+
+  useEffect(() => {
+    if (isMissing2027Subject) {
+      setGeneratedDocHtml('');
+      setGeneratedWeeks([]);
+    }
+  }, [isMissing2027Subject]);
 
   // Automatically select all available lessons when filters change
   useEffect(() => {
@@ -758,7 +800,10 @@ export default function App() {
             subjectCategory={subjectCategory}
             setSubjectCategory={setSubjectCategory}
             dataSource={dataSource}
+            setDataSource={setDataSource}
             uploadedDb={uploadedDb}
+            uploadedFileName={uploadedFileName}
+            onExcelUpload={handleExcelUpload}
             planSubject={planSubject}
             setPlanSubject={setPlanSubject}
             planGrade={planGrade}
@@ -772,7 +817,9 @@ export default function App() {
             sarespDate={sarespDate}
             setSarespDate={setSarespDate}
             trabalhosDate={trabalhosDate}
+            setTrabalhosDate={setTrabalhosDate}
             avaliacoesDate={avaliacoesDate}
+            setAvaliacoesDate={setAvaliacoesDate}
             items={items}
             availableLessons={availableLessons}
             selectedPlanLessons={selectedPlanLessons}
@@ -783,170 +830,224 @@ export default function App() {
             onNotify={showToast}
           />
         ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-4">
-          {/* Filter and Lesson List Sidebar: Col span 4 */}
-          <div className="lg:col-span-4 space-y-6 text-left">
-            <CurriculumSelectorPanel
-              academicYear={academicYear}
-              setAcademicYear={handleChangeAcademicYear}
-              planFormat={planFormat}
-              setPlanFormat={setPlanFormat}
-              selectedSegment={selectedSegment}
-              setSelectedSegment={setSelectedSegment}
-              subjectCategory={subjectCategory}
-              setSubjectCategory={setSubjectCategory}
-              dataSource={dataSource}
-              setDataSource={setDataSource}
-              uploadedDb={uploadedDb}
-              uploadedFileName={uploadedFileName}
-              onExcelUpload={handleExcelUpload}
-              planSubject={planSubject}
-              setPlanSubject={setPlanSubject}
-              planGrade={planGrade}
-              setPlanGrade={setPlanGrade}
-              planBimester={planBimester}
-              setPlanBimester={setPlanBimester}
-              schoolName={schoolName}
-              setSchoolName={setSchoolName}
-              docenteName={docenteName}
-              setDocenteName={setDocenteName}
-              sarespDate={sarespDate}
-              setSarespDate={setSarespDate}
-              showCalendarDetails={showCalendarDetails}
-              setShowCalendarDetails={setShowCalendarDetails}
-            />
+        <div className="space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1">
+              <h1 className="text-xl sm:text-2xl font-semibold text-[var(--ink-primary)] tracking-tight">
+                Plano de ensino
+              </h1>
+              <p className="text-[13px] text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
+                Escolha a disciplina, a série e o bimestre, revise as aulas e gere o documento em A4.
+                Depois é só baixar em DOCX, enviar ao Google Docs ou imprimir.
+              </p>
+            </div>
 
-            {planFormat === 'campinas-leste-custom' && (
-              <CustomWeeksAccordion
-                academicYear={academicYear}
-                planBimester={planBimester}
-                planSubject={planSubject}
-                dataSource={dataSource}
-                availableLessons={availableLessons}
-                weeklyCustomAllocations={weeklyCustomAllocations}
-                openCustomWeekIdx={openCustomWeekIdx}
-                setOpenCustomWeekIdx={setOpenCustomWeekIdx}
-                onToggleLessonInCustomWeek={toggleLessonInCustomWeek}
-                onUpdateCustomWeekProject={updateCustomWeekProject}
-              />
-            )}
-
-            <AvailableLessonsPanel
-              academicYear={academicYear}
-              dataSource={dataSource}
-              selectedSegment={selectedSegment}
-              subjectCategory={subjectCategory}
-              planSubject={planSubject}
-              planBimester={planBimester}
-              lessons={availableLessons}
-              selectedPlanLessons={selectedPlanLessons}
-              isGeneratingPlan={isGeneratingPlan}
-              onSelectAll={selectAllPlanLessons}
-              onDeselectAll={deselectAllPlanLessons}
-              onToggleLesson={togglePlanLesson}
-              onGeneratePlan={handleGeneratePlan}
-            />
+            <button
+              type="button"
+              onClick={() => setActiveTab('template-filler')}
+              className="ui-btn ui-btn-secondary shrink-0 self-start md:self-auto"
+            >
+              Preencher meu próprio modelo (.docx / .xlsx)
+            </button>
           </div>
 
-          {/* Live Preview & Actions Panel: Col span 8 */}
-          <div className="lg:col-span-8 flex flex-col min-h-[600px]">
-            {isGeneratingPlan ? (
-              <div className="bg-white dark:bg-[#11141B] rounded-lg border border-zinc-200 dark:border-zinc-800 p-10 sm:p-12 text-center flex-1 flex flex-col items-center justify-center gap-4">
-                <Loader2 className="h-9 w-9 animate-spin text-blue-700 dark:text-blue-400" />
-                <div className="space-y-1.5">
-                  <h4 className="font-display font-bold text-zinc-900 dark:text-zinc-100 text-sm">
-                    Elaborando cronograma integrado
-                  </h4>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm leading-relaxed mx-auto">
-                    Compilando localmente objetivos, conteúdos, habilidades, estratégias metodológicas, avaliações e
-                    ações pedagógicas de cada semana.
-                  </p>
-                </div>
-              </div>
-            ) : generatedDocHtml ? (
-              <DocumentFrame
-                htmlContent={generatedDocHtml}
-                marginSettings={marginSettings}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Filter and Lesson List Sidebar: Col span 4 */}
+            <div className="lg:col-span-4 space-y-5 text-left">
+              <CurriculumSelectorPanel
+                academicYear={academicYear}
+                setAcademicYear={handleChangeAcademicYear}
                 planFormat={planFormat}
-                onOpenMargins={() => setShowMarginModal(true)}
-                onCopy={handleCopy}
-                onDownloadDoc={handleDownloadDoc}
-                onDownloadHtml={handleDownloadHtml}
-                onPrintPdf={handlePrintPdf}
-                onSaveGoogleDocs={handleSaveGoogleDocs}
-                onWeekTriggerClick={(weekIdx) => {
-                  const week = generatedWeeks[weekIdx];
-                  if (week) {
-                    const verificadora = week.lessons?.find((l: any) => l.num === 999);
-                    handleOpenGeminiPrompt(verificadora || { previousLessons: week.lessons || [] });
-                  }
-                }}
+                setPlanFormat={setPlanFormat}
+                selectedSegment={selectedSegment}
+                setSelectedSegment={setSelectedSegment}
+                subjectCategory={subjectCategory}
+                setSubjectCategory={setSubjectCategory}
+                dataSource={dataSource}
+                setDataSource={setDataSource}
+                uploadedDb={uploadedDb}
+                uploadedFileName={uploadedFileName}
+                onExcelUpload={handleExcelUpload}
+                planSubject={planSubject}
+                setPlanSubject={setPlanSubject}
+                planGrade={planGrade}
+                setPlanGrade={setPlanGrade}
+                planBimester={planBimester}
+                setPlanBimester={setPlanBimester}
+                schoolName={schoolName}
+                setSchoolName={setSchoolName}
+                docenteName={docenteName}
+                setDocenteName={setDocenteName}
+                sarespDate={sarespDate}
+                setSarespDate={setSarespDate}
+                showCalendarDetails={showCalendarDetails}
+                setShowCalendarDetails={setShowCalendarDetails}
               />
-            ) : (
-              <div className="bg-white dark:bg-[#11141B] rounded-lg border border-zinc-200 dark:border-zinc-800 p-8 sm:p-12 text-center flex-1 flex flex-col items-center justify-center gap-5">
-                <div className="w-14 h-14 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 flex items-center justify-center text-blue-700 dark:text-blue-400">
-                  <BookOpen className="h-6 w-6" />
-                </div>
-                <div className="space-y-1.5">
-                  <h4 className="font-display font-bold text-zinc-950 dark:text-zinc-50 text-base tracking-tight">
-                    Cronograma Integrado · <span className="tabular-nums">{weeksCount}</span> Semanas
-                  </h4>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md leading-relaxed mx-auto">
-                    Selecione as aulas na coluna lateral e clique em <strong className="text-zinc-800 dark:text-zinc-200">Gerar Plano de Ensino Pronto</strong>.
-                    O documento é compilado integralmente offline a partir da matriz curricular de {academicYear}.
+
+              {planFormat === 'campinas-leste-custom' && (
+                <CustomWeeksAccordion
+                  academicYear={academicYear}
+                  planBimester={planBimester}
+                  planSubject={planSubject}
+                  dataSource={dataSource}
+                  availableLessons={availableLessons}
+                  weeklyCustomAllocations={weeklyCustomAllocations}
+                  openCustomWeekIdx={openCustomWeekIdx}
+                  setOpenCustomWeekIdx={setOpenCustomWeekIdx}
+                  onToggleLessonInCustomWeek={toggleLessonInCustomWeek}
+                  onUpdateCustomWeekProject={updateCustomWeekProject}
+                />
+              )}
+
+              <AvailableLessonsPanel
+                academicYear={academicYear}
+                dataSource={dataSource}
+                selectedSegment={selectedSegment}
+                subjectCategory={subjectCategory}
+                planSubject={planSubject}
+                planGrade={planGrade}
+                planBimester={planBimester}
+                lessons={availableLessons}
+                selectedPlanLessons={selectedPlanLessons}
+                isGeneratingPlan={isGeneratingPlan}
+                onSelectAll={selectAllPlanLessons}
+                onDeselectAll={deselectAllPlanLessons}
+                onToggleLesson={togglePlanLesson}
+                onGeneratePlan={handleGeneratePlan}
+                onSwitchTo2026={() => handleChangeAcademicYear('2026')}
+                onSwitchToUpload={() => setDataSource('upload')}
+              />
+            </div>
+
+            {/* Live Preview & Actions Panel: Col span 8 */}
+            <div className="lg:col-span-8 flex flex-col min-h-[600px]">
+              {isGeneratingPlan ? (
+                <div className="ui-panel p-10 flex-1 flex flex-col items-center justify-center gap-3 text-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
+                  <p className="text-sm font-medium text-[var(--ink-primary)]">Gerando o plano…</p>
+                  <p className="text-xs text-[var(--ink-muted)] max-w-xs">
+                    Distribuindo {orderedSelectedLessons.length} aulas em {weeksCount} semanas.
                   </p>
                 </div>
+              ) : generatedDocHtml ? (
+                <DocumentFrame
+                  htmlContent={generatedDocHtml}
+                  marginSettings={marginSettings}
+                  planFormat={planFormat}
+                  onOpenMargins={() => setShowMarginModal(true)}
+                  onCopy={handleCopy}
+                  onDownloadDoc={handleDownloadDoc}
+                  onDownloadHtml={handleDownloadHtml}
+                  onPrintPdf={handlePrintPdf}
+                  onSaveGoogleDocs={handleSaveGoogleDocs}
+                  onWeekTriggerClick={(weekIdx) => {
+                    const week = generatedWeeks[weekIdx];
+                    if (week) {
+                      const verificadora = week.lessons?.find((l: any) => l.num === 999);
+                      handleOpenGeminiPrompt(verificadora || { previousLessons: week.lessons || [] });
+                    }
+                  }}
+                />
+              ) : (
+                <div className="ui-panel flex-1 flex flex-col">
+                  <div className="flex-1 p-6 sm:p-10 flex flex-col justify-center">
+                    <div className="max-w-xl w-full mx-auto space-y-8">
+                      {isMissing2027Subject ? (
+                        <div className="space-y-3">
+                          <p className="text-xs font-semibold text-[var(--warn-ink)]">Base oficial 2027</p>
+                          <h2 className="text-lg font-semibold text-[var(--ink-primary)] tracking-tight">
+                            {planSubject} ainda não está disponível em 2027
+                          </h2>
+                          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+                            O material oficial desta disciplina ainda não foi integrado ao sistema. Enquanto isso, você
+                            pode montar o plano com a base de 2026 ou importar uma planilha própria.
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleChangeAcademicYear('2026')}
+                              className="ui-btn ui-btn-primary"
+                            >
+                              Usar base de 2026
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDataSource('upload')}
+                              className="ui-btn ui-btn-secondary"
+                            >
+                              Importar planilha
+                            </button>
+                          </div>
+                        </div>
+                      ) : availableGrades2027.length > 0 && availableLessons.length === 0 ? (
+                        <div className="space-y-3">
+                          <p className="text-xs font-semibold text-[var(--warn-ink)]">Base oficial 2027</p>
+                          <h2 className="text-lg font-semibold text-[var(--ink-primary)] tracking-tight">
+                            {planSubject} não tem aulas para {planGrade} em 2027
+                          </h2>
+                          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+                            O material de 2027 desta disciplina cobre apenas:{' '}
+                            <strong className="font-semibold text-[var(--ink-primary)]">
+                              {availableGrades2027.join(', ')}
+                            </strong>
+                            .
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <h2 className="text-lg font-semibold text-[var(--ink-primary)] tracking-tight">
+                            Nenhum plano gerado ainda
+                          </h2>
+                          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+                            Confira as aulas marcadas na coluna ao lado e clique em{' '}
+                            <strong className="font-semibold text-[var(--ink-primary)]">Gerar plano</strong>. O documento
+                            terá <span className="tabular-nums">{weeksCount}</span> semanas e aparece aqui para revisão
+                            antes de exportar. Nada é enviado para servidores: tudo é processado no seu navegador.
+                          </p>
+                        </div>
+                      )}
 
-                <div className="bg-zinc-50 dark:bg-zinc-900/70 p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 max-w-lg w-full text-left text-xs text-zinc-600 dark:text-zinc-400 space-y-2 mt-1 leading-relaxed">
-                  <h5 className="font-display font-semibold text-zinc-900 dark:text-zinc-100 text-xs">
-                    Calendário Letivo de Referência ({academicYear})
-                  </h5>
-                  {academicYear === '2027' ? (
-                    <ul className="space-y-1.5 text-[11px] tabular-nums">
-                      <li>
-                        <strong className="text-zinc-800 dark:text-zinc-200">1º Bimestre:</strong> 11/02/2027 a 23/04/2027 (11 semanas · Sexta-feira Santa 26/03, Tiradentes 21/04).
-                      </li>
-                      <li>
-                        <strong className="text-zinc-800 dark:text-zinc-200">2º Bimestre:</strong> 26/04/2027 a 06/07/2027 (11 semanas · Dia do Trabalho 01/05, Corpus Christi 27/05).
-                      </li>
-                      <li>
-                        <strong className="text-zinc-800 dark:text-zinc-200">3º Bimestre:</strong> 26/07/2027 a 05/10/2027 (11 semanas · Independência 07/09).
-                      </li>
-                      <li>
-                        <strong className="text-zinc-800 dark:text-zinc-200">4º Bimestre:</strong> 06/10/2027 a 22/12/2027 (12 semanas · N. Sra. Aparecida 12/10, Finados 02/11, Proclamação 15/11, Consciência Negra 20/11).
-                      </li>
-                    </ul>
-                  ) : (
-                    <ul className="space-y-1.5 text-[11px] tabular-nums">
-                      <li>
-                        <strong className="text-zinc-800 dark:text-zinc-200">1º Bimestre:</strong> 02/02 a 10/04 (10 semanas · Carnaval 17/02, Sexta-feira Santa 03/04).
-                      </li>
-                      <li>
-                        <strong className="text-zinc-800 dark:text-zinc-200">2º Bimestre:</strong> 22/04 a 03/07 (10 semanas · Dia do Trabalho 01/05, Corpus Christi 04/06).
-                      </li>
-                      <li>
-                        <strong className="text-zinc-800 dark:text-zinc-200">3º Bimestre:</strong> 24/07 a 02/10 (10 semanas · Independência 07/09).
-                      </li>
-                      <li>
-                        <strong className="text-zinc-800 dark:text-zinc-200">4º Bimestre:</strong> 05/10 a 18/12 (11 semanas · N. Sra. Aparecida 12/10, Finados 02/11, Consciência Negra 20/11).
-                      </li>
-                    </ul>
-                  )}
+                      <div>
+                        <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[var(--border-subtle)]">
+                          <h3 className="text-xs font-semibold text-[var(--ink-primary)]">Calendário letivo {academicYear}</h3>
+                          <span className="text-[11px] text-[var(--ink-muted)]">SEDUC-SP</span>
+                        </div>
+                        <dl className="divide-y divide-[var(--border-subtle)] text-xs">
+                          {CALENDAR_SUMMARY[academicYear].map((row) => (
+                            <div
+                              key={row.bimester}
+                              className={`grid grid-cols-[88px_1fr] gap-3 py-2 ${
+                                row.bimester === planBimester ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
+                              }`}
+                            >
+                              <dt className="font-semibold">{row.bimester}</dt>
+                              <dd className="space-y-0.5">
+                                <span className="tabular-nums">
+                                  {row.range} · {row.weeks} semanas
+                                </span>
+                                <span className="block text-[11px] text-[var(--ink-muted)]">{row.holidays}</span>
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
         )}
 
-        {/* Institutional Footer */}
-        <footer className="w-full border-t border-zinc-200 dark:border-zinc-800 mt-14 pt-6 pb-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+        {/* Footer */}
+        <footer className="w-full border-t border-[var(--border-subtle)] mt-14 pt-6 pb-4">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
             <p className="text-center sm:text-left">
-              &copy; {academicYear} Currículo Priorizado &middot; Organização Pedagógica Offline
+              Currículo Priorizado &middot; Planejamento docente offline ({academicYear})
             </p>
-            <p className="text-center sm:text-right font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
-              Currículo Paulista &middot; Material Digital SEDUC-SP
+            <p className="text-center sm:text-right tabular-nums">
+              Currículo Paulista &middot; SEDUC-SP &middot; Versão #{updateCount}
             </p>
           </div>
         </footer>
@@ -958,16 +1059,16 @@ export default function App() {
               initial={{ opacity: 0, y: 40, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 16, scale: 0.96 }}
-              className={`fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-lg shadow-lg text-xs font-semibold border ${
+              className={`fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-md shadow-xl text-xs font-semibold border ${
                 toastIsError
-                  ? 'bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800 text-red-900 dark:text-red-100'
-                  : 'bg-zinc-950 dark:bg-zinc-100 border-zinc-800 dark:border-zinc-200 text-white dark:text-zinc-950'
+                  ? 'bg-red-50 dark:bg-red-950 border-red-300 dark:border-red-800 text-red-900 dark:text-red-100'
+                  : 'bg-[var(--ink-primary)] border-black/20 dark:border-white/20 text-[var(--bg-card)]'
               }`}
             >
               {toastIsError ? (
                 <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
               ) : (
-                <Check className="h-4 w-4 text-emerald-600" />
+                <Check className="h-4 w-4 text-[var(--success)] shrink-0" />
               )}
               <span>{toastMessage}</span>
             </motion.div>

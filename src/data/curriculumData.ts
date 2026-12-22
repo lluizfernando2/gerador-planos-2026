@@ -2,6 +2,20 @@ import { AcademicYear, CurriculumItem } from '../types';
 import { matematica2026Data } from './matematica2026Data';
 import { matematicaEF2027Data } from './matematicaEF2027Data';
 import { matematicaEM2027Data } from './matematicaEM2027Data';
+import { portuguesEF2027Data } from './portuguesEF2027Data';
+import { portuguesEM2027Data } from './portuguesEM2027Data';
+import { cienciasEF2027Data } from './cienciasEF2027Data';
+import { geografiaEF2027Data } from './geografiaEF2027Data';
+import { historiaEF2027Data } from './historiaEF2027Data';
+import { educacaoFisicaEF2027Data } from './educacaoFisicaEF2027Data';
+import { biologiaEM2027Data } from './biologiaEM2027Data';
+import { quimicaEM2027Data } from './quimicaEM2027Data';
+import { fisicaEM2027Data } from './fisicaEM2027Data';
+import { inglesEM2027Data } from './inglesEM2027Data';
+import { arteEM2027Data } from './arteEM2027Data';
+import { educacaoFisicaEM2027Data } from './educacaoFisicaEM2027Data';
+import { filosofiaEM2027Data } from './filosofiaEM2027Data';
+import { sociologiaEM2027Data } from './sociologiaEM2027Data';
 import {
   topicsLP6_1, topicsLP6_2, topicsLP6_3, topicsLP6_4,
   topicsLP7_1, topicsLP7_2, topicsLP7_3, topicsLP7_4,
@@ -408,8 +422,21 @@ export const curriculumData2026: CurriculumItem[] = [
 
 export const curriculumData2027: CurriculumItem[] = [
   ...matematica2027TaggedData,
-  ...otherSubjectsCurriculumData,
-];
+  ...portuguesEF2027Data,
+  ...portuguesEM2027Data,
+  ...cienciasEF2027Data,
+  ...geografiaEF2027Data,
+  ...historiaEF2027Data,
+  ...educacaoFisicaEF2027Data,
+  ...biologiaEM2027Data,
+  ...quimicaEM2027Data,
+  ...fisicaEM2027Data,
+  ...inglesEM2027Data,
+  ...arteEM2027Data,
+  ...educacaoFisicaEM2027Data,
+  ...filosofiaEM2027Data,
+  ...sociologiaEM2027Data,
+].map(item => ({ ...item, anoLetivo: '2027' as const }));
 
 export function getCurriculumDataByYear(year: AcademicYear = '2027'): CurriculumItem[] {
   return year === '2026' ? curriculumData2026 : curriculumData2027;

@@ -206,13 +206,15 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
   if (dataSource === 'oficial') {
     const activeKeys = orderedSelectedLessons.filter((k) => k.startsWith('oficial|'));
     const selectedLessons: any[] = [];
-    const allOfficialItems = [
-      ...items,
-      ...getCurriculumDataByYear(academicYear),
-      ...allMappedDiversificada,
-      ...cleanItinerariosEMData,
-      ...allMappedTecnico,
-    ];
+    const allOfficialItems = is2027
+      ? [...items, ...getCurriculumDataByYear(academicYear)]
+      : [
+          ...items,
+          ...getCurriculumDataByYear(academicYear),
+          ...allMappedDiversificada,
+          ...cleanItinerariosEMData,
+          ...allMappedTecnico,
+        ];
 
     activeKeys.forEach((k) => {
       const id = k.split('|')[1];

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 export interface UpdateInfoModalProps {
@@ -24,64 +24,60 @@ export function UpdateInfoModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+          className="fixed inset-0 bg-black/55 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
         >
           <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
+            initial={{ scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            className="bg-white rounded-xl shadow-2xl border border-gray-200 max-w-md w-full p-6 space-y-5"
+            exit={{ scale: 0.97, opacity: 0 }}
+            className="bg-[var(--bg-card)] rounded-lg shadow-xl border border-[var(--border-subtle)] max-w-md w-full overflow-hidden text-[var(--ink-primary)]"
           >
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-emerald-100 rounded-lg text-emerald-700">
-                  <Sparkles className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-gray-800 text-base">Status de Atualizações</h3>
-                  <p className="text-2xs text-gray-400">Contador de compilações do aplicativo</p>
-                </div>
-              </div>
+            <div className="px-6 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
+              <h3 className="text-base font-semibold tracking-tight">Versão do sistema</h3>
               <button
                 type="button"
                 onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-md hover:bg-gray-100 transition cursor-pointer"
+                className="ui-btn ui-btn-ghost w-8 px-0"
+                aria-label="Fechar"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-emerald-900 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">Atualização Atual:</span>
-                <span className="text-base font-extrabold text-emerald-800 bg-white px-2.5 py-0.5 rounded border border-emerald-200 shadow-2xs">
-                  #{updateCount}
-                </span>
-              </div>
-              <div className="flex items-center justify-between pt-1 border-t border-emerald-200/60 text-xs">
-                <span className="text-emerald-700 font-medium">Última Compilação:</span>
-                <span className="font-bold text-emerald-900">{lastUpdateFormatted}</span>
-              </div>
+            <div className="p-6 space-y-4">
+              <dl className="bg-[var(--bg-inset)] border border-[var(--border-subtle)] rounded-md divide-y divide-[var(--border-subtle)] text-xs">
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <dt className="text-[var(--ink-secondary)] font-medium">Versão atual</dt>
+                  <dd className="font-mono font-semibold text-[var(--ink-primary)] tabular-nums">
+                    #{updateCount}
+                  </dd>
+                </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <dt className="text-[var(--ink-secondary)] font-medium">Última atualização</dt>
+                  <dd className="font-medium text-[var(--ink-primary)] tabular-nums">
+                    {lastUpdateFormatted}
+                  </dd>
+                </div>
+              </dl>
+
+              <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                Este registro acompanha localmente as atualizações de base curricular, correções e melhorias na geração de documentos.
+              </p>
             </div>
 
-            <p className="text-xs text-gray-600 leading-relaxed">
-              Este contador registra automaticamente cada nova melhoria, correção ou ajuste efetuado no código-fonte da aplicação.
-            </p>
-
-            <div className="flex flex-col gap-2 pt-2 border-t border-gray-100">
+            <div className="px-6 py-3.5 bg-[var(--bg-inset)] border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={onSimulateUpdate}
-                className="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-2"
+                className="ui-btn ui-btn-secondary"
               >
-                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                Simular Nova Atualização (+1)
+                Registrar revisão (+1)
               </button>
 
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-2 bg-gray-800 hover:bg-gray-900 text-white rounded-lg text-xs font-extrabold transition shadow-md cursor-pointer mt-1"
+                className="ui-btn ui-btn-primary"
               >
                 Fechar
               </button>

@@ -1,15 +1,13 @@
 import React, { useState } from 'react';
-import { 
-  Copy, 
-  FileText, 
-  Printer, 
-  ExternalLink, 
-  ZoomIn, 
-  ZoomOut, 
-  Maximize2, 
-  Sliders, 
-  FileSpreadsheet, 
-  Check 
+import {
+  Copy,
+  Download,
+  ExternalLink,
+  FileCode2,
+  Printer,
+  Sliders,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { sanitizePreviewHtml } from '../lib/sanitizePreviewHtml';
 
@@ -36,123 +34,133 @@ export const DocumentFrame: React.FC<DocumentFrameProps> = ({
   onDownloadHtml,
   onPrintPdf,
   onWeekTriggerClick,
-  onSaveGoogleDocs
+  onSaveGoogleDocs,
 }) => {
   const [zoomLevel, setZoomLevel] = useState(100);
 
-  const handleZoomIn = () => setZoomLevel(prev => Math.min(140, prev + 10));
-  const handleZoomOut = () => setZoomLevel(prev => Math.max(70, prev - 10));
+  const handleZoomIn = () => setZoomLevel((prev) => Math.min(140, prev + 10));
+  const handleZoomOut = () => setZoomLevel((prev) => Math.max(70, prev - 10));
   const handleResetZoom = () => setZoomLevel(100);
 
   return (
-    <div className="flex flex-col flex-1 h-full bg-[#F4F2ED] rounded-xl border border-[#D7DCE0] overflow-hidden shadow-xs">
-      {/* Top Action Toolbar */}
-      <div className="bg-white border-b border-[#D7DCE0] px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
+    <div className="ui-panel overflow-hidden flex flex-col flex-1 h-full">
+      {/* Barra de ações */}
+      <div className="bg-[var(--bg-card)] border-b border-[var(--border-subtle)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-[#17365D]">
-            <FileText className="w-4 h-4 text-[#2F5597]" />
-            <span>Documento Oficial de Impressão (A4)</span>
-          </div>
+          <span className="text-[13px] font-semibold text-[var(--ink-primary)] whitespace-nowrap">
+            Pré-visualização A4
+          </span>
 
-          <div className="hidden sm:flex items-center gap-1 bg-gray-100 p-1 rounded-md border border-gray-200 text-xs">
+          <div className="hidden sm:inline-flex items-center gap-0.5 bg-[var(--bg-elevated)] p-0.5 rounded-md border border-[var(--border-subtle)] text-xs">
             <button
+              type="button"
               onClick={handleZoomOut}
-              className="p-1 text-gray-600 hover:text-gray-900 rounded hover:bg-white transition cursor-pointer"
-              title="Diminuir Zoom"
+              className="p-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] rounded hover:bg-[var(--bg-inset)] transition cursor-pointer"
+              title="Diminuir zoom"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={handleResetZoom}
-              className="px-1.5 py-0.5 text-[11px] font-mono font-semibold text-gray-700 hover:bg-white rounded transition"
-              title="Redefinir Zoom"
+              className="px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] rounded transition tabular-nums cursor-pointer"
+              title="Redefinir zoom (100%)"
             >
               {zoomLevel}%
             </button>
             <button
+              type="button"
               onClick={handleZoomIn}
-              className="p-1 text-gray-600 hover:text-gray-900 rounded hover:bg-white transition cursor-pointer"
-              title="Aumentar Zoom"
+              className="p-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] rounded hover:bg-[var(--bg-inset)] transition cursor-pointer"
+              title="Aumentar zoom"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Action buttons */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Botões de exportação */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
+            type="button"
             onClick={onOpenMargins}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition border border-slate-300 cursor-pointer"
-            title="Configurar Margens A4 (cm)"
+            className="ui-btn ui-btn-secondary"
+            title="Configurar margens A4 (cm)"
           >
-            <Sliders className="w-3.5 h-3.5 text-slate-500" />
-            <span>Margens ({marginSettings.top} × {marginSettings.left} cm)</span>
+            <Sliders className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+            <span className="tabular-nums">
+              {marginSettings.top} &times; {marginSettings.left} cm
+            </span>
           </button>
 
           <button
+            type="button"
             onClick={onCopy}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold transition cursor-pointer"
+            className="ui-btn ui-btn-secondary"
           >
-            <Copy className="w-3.5 h-3.5" />
-            <span>Copiar Tabela</span>
+            <Copy className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+            <span>Copiar</span>
           </button>
 
           <button
-            onClick={onDownloadDoc}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#DCE6F1] hover:bg-blue-100 text-[#17365D] text-xs font-bold transition border border-[#2F5597]/20 cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#2F5597]" />
-            <span>Baixar Word (.doc)</span>
-          </button>
-
-          <button
+            type="button"
             onClick={onDownloadHtml}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition border border-amber-200 cursor-pointer"
+            className="ui-btn ui-btn-secondary"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-amber-700" />
+            <FileCode2 className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
             <span>HTML</span>
           </button>
 
           <button
+            type="button"
             onClick={onPrintPdf}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-[#2F5597] hover:bg-[#17365D] text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            className="ui-btn ui-btn-secondary"
           >
-            <Printer className="w-3.5 h-3.5 text-amber-300" />
+            <Printer className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
             <span>Imprimir / PDF</span>
           </button>
 
           {onSaveGoogleDocs && (
             <button
+              type="button"
               onClick={onSaveGoogleDocs}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              className="ui-btn ui-btn-secondary"
               title="Salvar direto no Google Docs com formatação"
             >
-              <ExternalLink className="w-3.5 h-3.5 text-amber-200" />
-              <span>Salvar no Google Docs</span>
+              <ExternalLink className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+              <span>Google Docs</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onDownloadDoc}
+            className="ui-btn ui-btn-primary"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Baixar DOCX</span>
+          </button>
         </div>
       </div>
 
-      {/* A4 Sheet Viewer Stage - 100% Exact Document Rendering */}
-      <div className="flex-1 overflow-auto p-4 sm:p-6 md:p-8 flex justify-center bg-[#E5E1D8]/60 shadow-inner">
+      {/* Folha A4 */}
+      <div className="flex-1 overflow-auto atelier-scroll p-4 sm:p-6 md:p-8 flex justify-center atelier-drafting-mat">
         <div
           style={{
             transform: `scale(${zoomLevel / 100})`,
             transformOrigin: 'top center',
-            transition: 'transform 0.15s ease-out'
+            transition: 'transform 0.15s ease-out',
           }}
           className="w-full max-w-[29.7cm] flex justify-center"
         >
           <div
-            className="bg-white border border-[#D7DCE0] shadow-md w-full max-w-[29.7cm] box-border text-left"
+            className="paper-scope bg-white atelier-paper-sheet rounded-[3px] w-full max-w-[29.7cm] box-border text-left"
             style={{
               paddingTop: `${marginSettings.top}cm`,
               paddingBottom: `${marginSettings.bottom}cm`,
               paddingLeft: `${marginSettings.left}cm`,
               paddingRight: `${marginSettings.right}cm`,
-              fontFamily: "Cambria, 'Cambria Math', Georgia, serif"
+              fontFamily: "Cambria, 'Cambria Math', Georgia, serif",
             }}
           >
             <style>{`

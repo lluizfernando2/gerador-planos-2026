@@ -6,8 +6,10 @@ import {
   getWeeksForBimestre,
 } from '../academicCalendar';
 import {
+  getAvailableGradesForOfficialSubject,
   getCombinedCurriculumDataByYear,
   getOfficialCurriculumData,
+  hasOfficial2027SubjectData,
 } from '../../curriculum/curriculumMappers';
 import { generateBimesterPlan } from '../../planning/planGenerator';
 import { buildTemplatePlanContext } from '../../templates/templateContextBuilder';
@@ -173,5 +175,66 @@ describe('2026 vs 2027 Academic Calendar and Curriculum Isolation', () => {
     expect(ctx.semanas).toHaveLength(11);
     expect(ctx.scalars.periodo_letivo).toContain('26/04');
     expect(ctx.scalars.periodo_letivo).toContain('06/07');
+  });
+
+  it('registers all 16 official 2027 FGB datasets with exact lesson counts and zero overlap with 2026', () => {
+    const ef2027 = getOfficialCurriculumData('ENSINO FUNDAMENTAL ANOS FINAIS', 'FGB', '2027');
+    const em2027 = getOfficialCurriculumData('ENSINO MÉDIO', 'FGB', '2027');
+
+    const countBySubject = (items: typeof ef2027, subject: string) =>
+      items.filter((i) => normalizeFilter(i.disciplina) === normalizeFilter(subject)).length;
+
+    expect(countBySubject(ef2027, 'Matemática')).toBe(460);
+    expect(countBySubject(ef2027, 'Língua Portuguesa')).toBe(368);
+    expect(countBySubject(ef2027, 'Ciências')).toBe(322);
+    expect(countBySubject(ef2027, 'Geografia')).toBe(230);
+    expect(countBySubject(ef2027, 'História')).toBe(230);
+    expect(countBySubject(ef2027, 'Educação Física')).toBe(224);
+
+    expect(countBySubject(em2027, 'Matemática')).toBe(280);
+    expect(countBySubject(em2027, 'Língua Portuguesa')).toBe(276);
+    expect(countBySubject(em2027, 'Física')).toBe(138);
+    expect(countBySubject(em2027, 'Língua Inglesa')).toBe(138);
+    expect(countBySubject(em2027, 'Educação Física')).toBe(112);
+    expect(countBySubject(em2027, 'Biologia')).toBe(92);
+    expect(countBySubject(em2027, 'Química')).toBe(92);
+    expect(countBySubject(em2027, 'Arte')).toBe(46);
+    expect(countBySubject(em2027, 'Filosofia')).toBe(46);
+    expect(countBySubject(em2027, 'Sociologia')).toBe(46);
+
+    const ids2026 = new Set(getCombinedCurriculumDataByYear('2026').map((i) => i.id));
+    const ids2027 = new Set(getCombinedCurriculumDataByYear('2027').map((i) => i.id));
+    const overlap = Array.from(ids2026).filter((id) => ids2027.has(id));
+    expect(overlap).toHaveLength(0);
+  });
+
+  it('never falls back to 2026 data for missing 2027 subjects or non-FGB categories', () => {
+    expect(hasOfficial2027SubjectData('ENSINO FUNDAMENTAL ANOS FINAIS', 'FGB', 'Língua Inglesa')).toBe(false);
+    expect(hasOfficial2027SubjectData('ENSINO FUNDAMENTAL ANOS FINAIS', 'FGB', 'Arte')).toBe(false);
+    expect(hasOfficial2027SubjectData('ENSINO MÉDIO', 'FGB', 'História')).toBe(false);
+    expect(hasOfficial2027SubjectData('ENSINO MÉDIO', 'FGB', 'Geografia')).toBe(false);
+
+    expect(getOfficialCurriculumData('ENSINO FUNDAMENTAL ANOS FINAIS', 'DIVERSIFICADA', '2027')).toHaveLength(0);
+    expect(getOfficialCurriculumData('ENSINO MÉDIO', 'DIVERSIFICADA', '2027')).toHaveLength(0);
+    expect(getOfficialCurriculumData('ENSINO MÉDIO', 'ITINERARIOS', '2027')).toHaveLength(0);
+    expect(getOfficialCurriculumData('ENSINO MÉDIO', 'TECNICO', '2027')).toHaveLength(0);
+
+    expect(getOfficialCurriculumData('ENSINO FUNDAMENTAL ANOS FINAIS', 'DIVERSIFICADA', '2026').length).toBeGreaterThan(0);
+    expect(getOfficialCurriculumData('ENSINO MÉDIO', 'ITINERARIOS', '2026').length).toBeGreaterThan(0);
+    expect(getOfficialCurriculumData('ENSINO MÉDIO', 'TECNICO', '2026').length).toBeGreaterThan(0);
+  });
+
+  it('reports exact available series for partial-series EM subjects in 2027', () => {
+    expect(getAvailableGradesForOfficialSubject('ENSINO MÉDIO', 'FGB', 'Arte', '2027')).toEqual(['1ª Série']);
+    expect(getAvailableGradesForOfficialSubject('ENSINO MÉDIO', 'FGB', 'Filosofia', '2027')).toEqual(['1ª Série']);
+    expect(getAvailableGradesForOfficialSubject('ENSINO MÉDIO', 'FGB', 'Sociologia', '2027')).toEqual(['2ª Série']);
+    expect(getAvailableGradesForOfficialSubject('ENSINO MÉDIO', 'FGB', 'Biologia', '2027')).toEqual([
+      '1ª Série',
+      '2ª Série',
+    ]);
+    expect(getAvailableGradesForOfficialSubject('ENSINO MÉDIO', 'FGB', 'Química', '2027')).toEqual([
+      '1ª Série',
+      '2ª Série',
+    ]);
   });
 });

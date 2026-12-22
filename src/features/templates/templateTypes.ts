@@ -107,6 +107,8 @@ export interface TemplateLessonRow {
   conteudos: string;
   habilidades: string;
   objetivos: string;
+  estrategia?: string;
+  avaliacao?: string;
 }
 
 export type AnyTemplateRow = TemplatePeriodRow | TemplateWeekRow | TemplateLessonRow;

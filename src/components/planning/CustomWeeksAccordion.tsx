@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, ChevronDown, ChevronUp, Layers } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronUp } from 'lucide-react';
 import { getWeekPeriod, getWeeksForBimestre } from '../../lib/documentGenerator';
 import { AcademicYear, CurriculumItem } from '../../types';
 
@@ -39,18 +39,15 @@ export function CustomWeeksAccordion({
   const totalWeeks = getWeeksForBimestre(planBimester, academicYear).length;
 
   return (
-    <section className="bg-white dark:bg-[#11141B] rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col space-y-3 p-4">
-      <div className="border-b border-zinc-100 dark:border-zinc-800 pb-3">
-        <h4 className="font-display font-bold text-zinc-900 dark:text-zinc-100 text-xs flex items-center gap-1.5">
-          <Layers className="h-4 w-4 text-blue-700 dark:text-blue-400" />
-          Organização por semanas
-        </h4>
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+    <section className="ui-panel overflow-hidden flex flex-col space-y-3 p-4">
+      <div className="border-b border-[var(--border-subtle)] pb-3 space-y-1">
+        <h4 className="ui-panel-title">Distribuição por semana</h4>
+        <p className="text-[11px] text-[var(--ink-secondary)]">
           Abra cada semana para distribuir aulas e registrar projetos ou atividades diferenciadas.
         </p>
       </div>
 
-      <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+      <div className="space-y-2 max-h-[520px] overflow-y-auto atelier-scroll pr-1">
         {Array.from({ length: totalWeeks }).map((_, weekIdx) => {
           const isOpened = openCustomWeekIdx === weekIdx;
           const alloc = weeklyCustomAllocations[weekIdx] || { lessonKeys: [], projectDates: '', projectDescription: '' };
@@ -63,8 +60,8 @@ export function CustomWeeksAccordion({
               key={weekIdx}
               className={`border rounded-md transition-colors ${
                 isOpened
-                  ? 'border-blue-600 dark:border-blue-500 bg-blue-50/20 dark:bg-blue-950/15'
-                  : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 bg-white dark:bg-zinc-900/40'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                  : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)] bg-[var(--bg-elevated)]'
               }`}
             >
               <button
@@ -76,35 +73,35 @@ export function CustomWeeksAccordion({
                   <span
                     className={`px-2 py-0.5 text-[10px] font-mono font-semibold rounded tabular-nums ${
                       isContentWeek
-                        ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
                     }`}
                   >
                     Sem {weekIdx + 1}
                   </span>
-                  <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 tabular-nums">
+                  <span className="text-xs font-semibold text-[var(--ink-primary)] tabular-nums">
                     {getWeekPeriod(planBimester, weekIdx, academicYear)}
                   </span>
                   {assignedCount > 0 && (
-                    <span className="text-[10px] font-mono font-medium text-blue-700 dark:text-blue-400 tabular-nums">
+                    <span className="text-[10px] font-medium text-[var(--accent)] tabular-nums">
                       &middot; {assignedCount} aula(s)
                     </span>
                   )}
                   {hasProject && (
-                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                    <span className="text-[10px] font-semibold text-[var(--warn-ink)]">
                       &middot; Projeto
                     </span>
                   )}
                   {!isContentWeek && weekIdx === evalWeekIdx && (
-                    <span className="text-[10px] font-semibold text-violet-700 dark:text-violet-400">
+                    <span className="text-[10px] font-semibold text-[var(--accent)]">
                       &middot; {planBimester === '4º Bimestre' ? 'SARESP' : 'Prova Paulista'}
                     </span>
                   )}
                 </div>
 
-                <span className="text-zinc-400 shrink-0">
+                <span className="text-[var(--ink-muted)] shrink-0">
                   {isOpened ? (
-                    <ChevronUp className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                    <ChevronUp className="h-4 w-4 text-[var(--accent)]" />
                   ) : (
                     <ChevronDown className="h-4 w-4" />
                   )}
@@ -112,15 +109,15 @@ export function CustomWeeksAccordion({
               </button>
 
               {isOpened && (
-                <div className="p-3 border-t border-zinc-100 dark:border-zinc-800 space-y-3 bg-white dark:bg-[#11141B] rounded-b-md text-xs">
-                  <div className="bg-amber-50/60 dark:bg-amber-950/25 p-3 rounded-md border border-amber-200/80 dark:border-amber-800/70 space-y-2">
-                    <div className="font-semibold text-amber-900 dark:text-amber-200 text-[11px] flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
+                <div className="p-3 border-t border-[var(--border-subtle)] space-y-3 bg-[var(--bg-card)] rounded-b-md text-xs">
+                  <div className="ui-notice p-3 space-y-2">
+                    <div className="font-semibold text-[var(--warn-strong)] text-[11px] flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-[var(--warn-ink)]" />
                       Atividade diferenciada / projeto
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[10px] text-amber-900 dark:text-amber-300 font-medium mb-1">
+                        <label className="block text-[10px] text-[var(--warn-strong)] font-medium mb-1">
                           Datas / período
                         </label>
                         <input
@@ -128,11 +125,11 @@ export function CustomWeeksAccordion({
                           value={alloc.projectDates || ''}
                           onChange={(e) => onUpdateCustomWeekProject(weekIdx, 'projectDates', e.target.value)}
                           placeholder="Ex: 15/09 a 18/09"
-                          className="w-full px-2.5 py-1.5 border border-amber-300 dark:border-amber-700 rounded-md bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500/25"
+                          className="ui-input text-xs py-1.5 px-2.5"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-amber-900 dark:text-amber-300 font-medium mb-1">
+                        <label className="block text-[10px] text-[var(--warn-strong)] font-medium mb-1">
                           Descrição
                         </label>
                         <input
@@ -140,18 +137,18 @@ export function CustomWeeksAccordion({
                           value={alloc.projectDescription || ''}
                           onChange={(e) => onUpdateCustomWeekProject(weekIdx, 'projectDescription', e.target.value)}
                           placeholder="Ex: Oficina prática"
-                          className="w-full px-2.5 py-1.5 border border-amber-300 dark:border-amber-700 rounded-md bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500/25"
+                          className="ui-input text-xs py-1.5 px-2.5"
                         />
                       </div>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-zinc-700 dark:text-zinc-300 font-semibold text-[11px]">
+                    <label className="block text-[var(--ink-primary)] font-semibold text-[11px]">
                       Aulas da Semana {weekIdx + 1}:
                     </label>
 
-                    <div className="max-h-48 overflow-y-auto border border-zinc-200 dark:border-zinc-800 rounded-md p-2 space-y-1 bg-zinc-50/60 dark:bg-zinc-900/50">
+                    <div className="max-h-48 overflow-y-auto atelier-scroll border border-[var(--border-subtle)] rounded-md p-2 space-y-1 bg-[var(--bg-elevated)]">
                       {availableLessons.length > 0 ? (
                         availableLessons.map((lesson) => {
                           const key = dataSource === 'oficial' ? `oficial|${lesson.id}` : `upload|${planSubject}|${lesson.rowIdx}`;
@@ -162,18 +159,18 @@ export function CustomWeeksAccordion({
                               key={key}
                               className={`flex items-start gap-2 p-1.5 rounded text-xs cursor-pointer transition-colors select-none ${
                                 isChecked
-                                  ? 'bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-950 dark:text-blue-100 font-medium'
-                                  : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                  ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-strong)] font-medium'
+                                  : 'hover:bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
                               }`}
                             >
                               <input
                                 type="checkbox"
                                 checked={isChecked}
                                 onChange={() => onToggleLessonInCustomWeek(weekIdx, key)}
-                                className="mt-0.5 rounded border-zinc-300 dark:border-zinc-600 text-blue-700 focus:ring-blue-600 cursor-pointer"
+                                className="mt-0.5 rounded border-[var(--border-strong)] cursor-pointer"
                               />
                               <div className="min-w-0 flex-1">
-                                <span className="font-mono font-semibold text-blue-800 dark:text-blue-300 mr-1.5 text-[11px]">
+                                <span className="font-mono font-semibold text-[var(--accent)] mr-1.5 text-[11px]">
                                   {lesson.aula}
                                 </span>
                                 <span>{lesson.titulo}</span>
@@ -182,7 +179,7 @@ export function CustomWeeksAccordion({
                           );
                         })
                       ) : (
-                        <div className="text-center py-4 text-zinc-400 dark:text-zinc-500 text-xs">
+                        <div className="text-center py-4 text-[var(--ink-muted)] text-xs">
                           Nenhuma aula disponível para os filtros selecionados.
                         </div>
                       )}
