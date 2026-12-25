@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { exportToGoogleSheets } from '../lib/sheets';
-import { mapAuthError } from '../lib/firebase';
+import { mapAuthError, resolveFirestoreDatabaseId, configuredDbId } from '../lib/firebase';
 
 describe('Google Sheets Integration & Auth Diagnostics', () => {
   beforeEach(() => {
@@ -61,5 +61,15 @@ describe('Google Sheets Integration & Auth Diagnostics', () => {
 
     const closedError = mapAuthError({ code: 'auth/popup-closed-by-user' });
     expect(closedError.message).toContain('fechada antes de concluir');
+  });
+
+  it('resolves the provisioned Firestore database ID and falls back to firebase.json', () => {
+    expect(configuredDbId).toBe('ai-studio-currculoprioriza-37ffe096-1718-471a-88ab-badfc6819341');
+    expect(
+      resolveFirestoreDatabaseId({ firestoreDatabaseId: 'custom-db' }, { firestore: { database: 'fallback-db' } })
+    ).toBe('custom-db');
+    expect(
+      resolveFirestoreDatabaseId({}, { firestore: { database: 'fallback-db' } })
+    ).toBe('fallback-db');
   });
 });

@@ -14,11 +14,23 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import firebaseJson from '../../firebase.json';
+
+export function resolveFirestoreDatabaseId(
+  appletConfig: { firestoreDatabaseId?: string } = firebaseConfig,
+  projectConfig: { firestore?: { database?: string } } = firebaseJson
+): string | undefined {
+  const fromAppletConfig = appletConfig?.firestoreDatabaseId?.trim();
+  if (fromAppletConfig) return fromAppletConfig;
+  const fromFirebaseJson = projectConfig?.firestore?.database?.trim();
+  if (fromFirebaseJson) return fromFirebaseJson;
+  return undefined;
+}
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 
-const configuredDbId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+export const configuredDbId = resolveFirestoreDatabaseId();
 export const db = configuredDbId ? getFirestore(app, configuredDbId) : getFirestore(app);
 
 export const googleProvider = new GoogleAuthProvider();
