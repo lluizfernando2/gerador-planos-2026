@@ -1,5 +1,5 @@
 .git/
-.github/
+/.github/
 .env*
 .venv/
 venv/
@@ -13,8 +13,8 @@ coverage/
 *.map
 *.d.ts
 *.tsbuildinfo
-curr-culo-priorizado-*.zip
-public/
-src/
-scripts/
-server/
+/curr-culo-priorizado-*.zip
+/public/
+/src/
+/scripts/
+/server/
