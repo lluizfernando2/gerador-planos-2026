@@ -19,7 +19,11 @@ export interface CustomWeeksAccordionProps {
   openCustomWeekIdx: number | null;
   setOpenCustomWeekIdx: (idx: number | null) => void;
   onToggleLessonInCustomWeek: (weekIdx: number, key: string) => void;
-  onUpdateCustomWeekProject: (weekIdx: number, field: 'projectDates' | 'projectDescription', value: string) => void;
+  onUpdateCustomWeekProject: (
+    weekIdx: number,
+    field: 'projectDates' | 'projectDescription',
+    value: string
+  ) => void;
 }
 
 export function CustomWeeksAccordion({
@@ -39,127 +43,124 @@ export function CustomWeeksAccordion({
   const totalWeeks = getWeeksForBimestre(planBimester, academicYear).length;
 
   return (
-    <section className="ui-panel overflow-hidden flex flex-col space-y-3 p-4">
-      <div className="border-b border-[var(--border-subtle)] pb-3 space-y-1">
-        <h4 className="ui-panel-title">Distribuição por semana</h4>
-        <p className="text-[11px] text-[var(--ink-secondary)]">
-          Abra cada semana para distribuir aulas e registrar projetos ou atividades diferenciadas.
+    <section className="ui-panel overflow-hidden flex flex-col p-5 space-y-4">
+      <div className="border-b border-[var(--border-subtle)] pb-3.5 space-y-1">
+        <h2 className="ui-panel-title">Distribuição por semana</h2>
+        <p className="text-[14px] text-[var(--ink-secondary)] leading-snug">
+          Abra cada semana para escolher as aulas e registrar projetos ou atividades diferenciadas.
         </p>
       </div>
 
-      <div className="space-y-2 max-h-[520px] overflow-y-auto atelier-scroll pr-1">
+      <div className="divide-y divide-[var(--border-subtle)] max-h-[540px] overflow-y-auto atelier-scroll">
         {Array.from({ length: totalWeeks }).map((_, weekIdx) => {
           const isOpened = openCustomWeekIdx === weekIdx;
-          const alloc = weeklyCustomAllocations[weekIdx] || { lessonKeys: [], projectDates: '', projectDescription: '' };
+          const alloc = weeklyCustomAllocations[weekIdx] || {
+            lessonKeys: [],
+            projectDates: '',
+            projectDescription: '',
+          };
           const assignedCount = alloc.lessonKeys.length;
           const hasProject = Boolean(alloc.projectDates || alloc.projectDescription);
           const isContentWeek = weekIdx < numContentWeeks;
 
           return (
-            <div
-              key={weekIdx}
-              className={`border rounded-md transition-colors ${
-                isOpened
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                  : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)] bg-[var(--bg-elevated)]'
-              }`}
-            >
+            <div key={weekIdx} className={isOpened ? 'bg-[var(--bg-inset)]/45' : ''}>
               <button
                 type="button"
                 onClick={() => setOpenCustomWeekIdx(isOpened ? null : weekIdx)}
-                className="w-full p-3 flex items-center justify-between gap-2 text-left cursor-pointer"
+                aria-expanded={isOpened}
+                className="w-full py-3.5 px-2 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--bg-inset)]/60 transition-colors"
               >
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span
-                    className={`px-2 py-0.5 text-[10px] font-mono font-semibold rounded tabular-nums ${
-                      isContentWeek
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                        : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    Sem {weekIdx + 1}
-                  </span>
-                  <span className="text-xs font-semibold text-[var(--ink-primary)] tabular-nums">
-                    {getWeekPeriod(planBimester, weekIdx, academicYear)}
-                  </span>
-                  {assignedCount > 0 && (
-                    <span className="text-[10px] font-medium text-[var(--accent)] tabular-nums">
-                      &middot; {assignedCount} aula(s)
-                    </span>
-                  )}
-                  {hasProject && (
-                    <span className="text-[10px] font-semibold text-[var(--warn-ink)]">
-                      &middot; Projeto
-                    </span>
-                  )}
-                  {!isContentWeek && weekIdx === evalWeekIdx && (
-                    <span className="text-[10px] font-semibold text-[var(--accent)]">
-                      &middot; {planBimester === '4º Bimestre' ? 'SARESP' : 'Prova Paulista'}
-                    </span>
-                  )}
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-[16px] font-semibold text-[var(--ink-primary)] tabular-nums">
+                    <span className="text-[var(--accent)] mr-2">Semana {weekIdx + 1}</span>
+                    <span>{getWeekPeriod(planBimester, weekIdx, academicYear)}</span>
+                  </div>
+                  <div className="text-[14px] text-[var(--ink-muted)] tabular-nums">
+                    {assignedCount > 0 ? `${assignedCount} aula(s) marcada(s)` : 'Nenhuma aula marcada'}
+                    {hasProject ? ' · Com projeto' : ''}
+                    {!isContentWeek && weekIdx === evalWeekIdx
+                      ? ` · ${planBimester === '4º Bimestre' ? 'SARESP' : 'Prova Paulista'}`
+                      : ''}
+                  </div>
                 </div>
 
                 <span className="text-[var(--ink-muted)] shrink-0">
                   {isOpened ? (
-                    <ChevronUp className="h-4 w-4 text-[var(--accent)]" />
+                    <ChevronUp className="h-5 w-5 text-[var(--accent)]" />
                   ) : (
-                    <ChevronDown className="h-4 w-4" />
+                    <ChevronDown className="h-5 w-5" />
                   )}
                 </span>
               </button>
 
               {isOpened && (
-                <div className="p-3 border-t border-[var(--border-subtle)] space-y-3 bg-[var(--bg-card)] rounded-b-md text-xs">
-                  <div className="ui-notice p-3 space-y-2">
-                    <div className="font-semibold text-[var(--warn-strong)] text-[11px] flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 text-[var(--warn-ink)]" />
-                      Atividade diferenciada / projeto
+                <div className="px-3 pb-4 pt-2 space-y-4">
+                  <div className="ui-notice p-3.5 space-y-3">
+                    <div className="font-semibold text-[var(--warn-strong)] text-[14px] flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-[var(--warn-ink)]" />
+                      <span>Atividade diferenciada ou projeto</span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[10px] text-[var(--warn-strong)] font-medium mb-1">
-                          Datas / período
+                        <label
+                          htmlFor={`week-${weekIdx}-project-dates`}
+                          className="block text-[14px] font-semibold text-[var(--warn-strong)] mb-1"
+                        >
+                          Datas
                         </label>
                         <input
+                          id={`week-${weekIdx}-project-dates`}
                           type="text"
                           value={alloc.projectDates || ''}
-                          onChange={(e) => onUpdateCustomWeekProject(weekIdx, 'projectDates', e.target.value)}
+                          onChange={(e) =>
+                            onUpdateCustomWeekProject(weekIdx, 'projectDates', e.target.value)
+                          }
                           placeholder="Ex: 15/09 a 18/09"
-                          className="ui-input text-xs py-1.5 px-2.5"
+                          className="ui-input"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-[var(--warn-strong)] font-medium mb-1">
+                        <label
+                          htmlFor={`week-${weekIdx}-project-desc`}
+                          className="block text-[14px] font-semibold text-[var(--warn-strong)] mb-1"
+                        >
                           Descrição
                         </label>
                         <input
+                          id={`week-${weekIdx}-project-desc`}
                           type="text"
                           value={alloc.projectDescription || ''}
-                          onChange={(e) => onUpdateCustomWeekProject(weekIdx, 'projectDescription', e.target.value)}
+                          onChange={(e) =>
+                            onUpdateCustomWeekProject(weekIdx, 'projectDescription', e.target.value)
+                          }
                           placeholder="Ex: Oficina prática"
-                          className="ui-input text-xs py-1.5 px-2.5"
+                          className="ui-input"
                         />
                       </div>
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="block text-[var(--ink-primary)] font-semibold text-[11px]">
-                      Aulas da Semana {weekIdx + 1}:
-                    </label>
+                  <div className="space-y-2">
+                    <p className="text-[14px] font-semibold text-[var(--ink-primary)]">
+                      Aulas da Semana {weekIdx + 1}
+                    </p>
 
-                    <div className="max-h-48 overflow-y-auto atelier-scroll border border-[var(--border-subtle)] rounded-md p-2 space-y-1 bg-[var(--bg-elevated)]">
+                    <div className="max-h-56 overflow-y-auto atelier-scroll divide-y divide-[var(--border-subtle)] bg-[var(--bg-card)] rounded-lg">
                       {availableLessons.length > 0 ? (
                         availableLessons.map((lesson) => {
-                          const key = dataSource === 'oficial' ? `oficial|${lesson.id}` : `upload|${planSubject}|${lesson.rowIdx}`;
+                          const key =
+                            dataSource === 'oficial'
+                              ? `oficial|${lesson.id}`
+                              : `upload|${planSubject}|${lesson.rowIdx}`;
                           const isChecked = alloc.lessonKeys.includes(key);
 
                           return (
                             <label
                               key={key}
-                              className={`flex items-start gap-2 p-1.5 rounded text-xs cursor-pointer transition-colors select-none ${
+                              className={`flex items-start gap-3 p-3 text-[14px] cursor-pointer transition-colors select-none ${
                                 isChecked
-                                  ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-strong)] font-medium'
+                                  ? 'bg-[var(--accent-soft)] text-[var(--ink-primary)] font-medium'
                                   : 'hover:bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
                               }`}
                             >
@@ -167,10 +168,10 @@ export function CustomWeeksAccordion({
                                 type="checkbox"
                                 checked={isChecked}
                                 onChange={() => onToggleLessonInCustomWeek(weekIdx, key)}
-                                className="mt-0.5 rounded border-[var(--border-strong)] cursor-pointer"
+                                className="mt-0.5 w-5 h-5 rounded border-[var(--border-strong)] cursor-pointer shrink-0"
                               />
                               <div className="min-w-0 flex-1">
-                                <span className="font-mono font-semibold text-[var(--accent)] mr-1.5 text-[11px]">
+                                <span className="font-semibold text-[var(--accent)] tabular-nums mr-1.5">
                                   {lesson.aula}
                                 </span>
                                 <span>{lesson.titulo}</span>
@@ -179,7 +180,7 @@ export function CustomWeeksAccordion({
                           );
                         })
                       ) : (
-                        <div className="text-center py-4 text-[var(--ink-muted)] text-xs">
+                        <div className="text-center py-5 text-[var(--ink-muted)] text-[14px]">
                           Nenhuma aula disponível para os filtros selecionados.
                         </div>
                       )}

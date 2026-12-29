@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import {
   buildAllRowFieldsRecord,
   buildFilledFileName,
+  detectAnyFieldFromLabel,
   detectColumnKeyFromHeader,
   detectScalarFieldFromLabel,
   getDatasetForPeriodicity,
@@ -36,9 +37,11 @@ import {
   normalizeVisualMappingState,
   resolveColumnCellBindingValue,
   resolveScalarBindingValue,
+  resolveScalarCellText,
   VisualColumnCellBinding,
   VisualDocxBlock,
   VisualDocxCell,
+  VisualDocxPageLayout,
   VisualDocxRow,
   VisualDocxSection,
   VisualMappingState,
@@ -692,7 +695,7 @@ export async function fillDocxTemplate(
           const baseText = hasOverride ? (overrideText ?? '') : getStructuredParagraphText(pEl);
           const nextText =
             binding && scalarValue
-              ? applySmartTextInsertion(baseText, scalarValue, binding.insertMode)
+              ? resolveScalarCellText(baseText, binding, context)
               : baseText;
           writeTextToParagraph(doc, pEl, nextText);
           headerFieldsFilled++;
@@ -716,7 +719,7 @@ export async function fillDocxTemplate(
           const baseText = hasOverride ? (overrideText ?? '') : getStructuredCellText(cell);
           const nextText =
             binding && scalarValue
-              ? applySmartTextInsertion(baseText, scalarValue, binding.insertMode)
+              ? resolveScalarCellText(baseText, binding, context)
               : baseText;
           writeTextToCell(doc, cell, nextText);
           headerFieldsFilled++;
@@ -1104,6 +1107,101 @@ function getWordCellVMergeState(cellEl: Element): 'none' | 'restart' | 'continue
   return val === 'restart' ? 'restart' : 'continue';
 }
 
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function getWordAttr(el: Element | undefined, name: string): string | null {
+  if (!el) return null;
+  return el.getAttribute(`w:${name}`) || el.getAttribute(name);
+}
+
+function extractDocxPageLayout(bodyEl: Element): VisualDocxPageLayout {
+  const DEFAULT_LAYOUT: VisualDocxPageLayout = {
+    widthPt: 595.28,
+    heightPt: 841.89,
+    marginTopPt: 72,
+    marginRightPt: 72,
+    marginBottomPt: 72,
+    marginLeftPt: 72,
+  };
+
+  const directSectPr = getDirectChildrenByLocalName(bodyEl, 'sectPr')[0];
+  const allSectPr = getElementsByWordLocalName(bodyEl, 'sectPr');
+  const sectPr = directSectPr || allSectPr[allSectPr.length - 1];
+  if (!sectPr) return DEFAULT_LAYOUT;
+
+  const pgSz = getDirectChildrenByLocalName(sectPr, 'pgSz')[0];
+  const rawW = Number(getWordAttr(pgSz, 'w'));
+  const rawH = Number(getWordAttr(pgSz, 'h'));
+  const orient = (getWordAttr(pgSz, 'orient') || '').toLowerCase();
+
+  let widthPt = Number.isFinite(rawW) && rawW > 0 ? rawW / 20 : DEFAULT_LAYOUT.widthPt;
+  let heightPt = Number.isFinite(rawH) && rawH > 0 ? rawH / 20 : DEFAULT_LAYOUT.heightPt;
+  if (orient === 'landscape' && widthPt < heightPt) {
+    const tmp = widthPt;
+    widthPt = heightPt;
+    heightPt = tmp;
+  }
+
+  const pgMar = getDirectChildrenByLocalName(sectPr, 'pgMar')[0];
+  const parseMar = (attr: string, fallback: number): number => {
+    const val = Number(getWordAttr(pgMar, attr));
+    return Number.isFinite(val) && val >= 0 ? clampNumber(val / 20, 18, 144) : fallback;
+  };
+
+  return {
+    widthPt: clampNumber(widthPt, 300, 1400),
+    heightPt: clampNumber(heightPt, 300, 1400),
+    marginTopPt: parseMar('top', DEFAULT_LAYOUT.marginTopPt),
+    marginRightPt: parseMar('right', DEFAULT_LAYOUT.marginRightPt),
+    marginBottomPt: parseMar('bottom', DEFAULT_LAYOUT.marginBottomPt),
+    marginLeftPt: parseMar('left', DEFAULT_LAYOUT.marginLeftPt),
+  };
+}
+
+function extractDocxTableColWidthsPt(tblEl: Element, contentWidthPt: number): number[] | undefined {
+  const tblGrid = getDirectChildrenByLocalName(tblEl, 'tblGrid')[0];
+  if (tblGrid) {
+    const gridCols = getDirectChildrenByLocalName(tblGrid, 'gridCol');
+    const widths = gridCols.map((gc) => Number(getWordAttr(gc, 'w')) / 20);
+    if (widths.length > 0 && widths.every((w) => Number.isFinite(w) && w > 0)) {
+      return widths;
+    }
+  }
+
+  // Fallback for tables that specify percentage/dxa widths on cells (e.g. docx library output)
+  const firstRow = getDirectChildrenByLocalName(tblEl, 'tr')[0];
+  if (!firstRow) return undefined;
+  const tcEls = getDirectChildrenByLocalName(firstRow, 'tc');
+  const widths: number[] = [];
+
+  for (const tcEl of tcEls) {
+    const tcPr = getDirectChildrenByLocalName(tcEl, 'tcPr')[0];
+    const tcW = tcPr ? getDirectChildrenByLocalName(tcPr, 'tcW')[0] : undefined;
+    const rawW = Number(getWordAttr(tcW, 'w'));
+    const wType = (getWordAttr(tcW, 'type') || 'dxa').toLowerCase();
+    const colSpan = getWordCellColSpan(tcEl);
+    if (!Number.isFinite(rawW) || rawW <= 0) return undefined;
+
+    let cellWidthPt = 0;
+    if (wType === 'pct') {
+      cellWidthPt = contentWidthPt * (rawW / 5000);
+    } else if (wType === 'dxa') {
+      cellWidthPt = rawW / 20;
+    } else {
+      return undefined;
+    }
+
+    const eachPt = cellWidthPt / Math.max(1, colSpan);
+    for (let s = 0; s < Math.max(1, colSpan); s++) {
+      widths.push(eachPt);
+    }
+  }
+
+  return widths.length > 0 && widths.every((w) => Number.isFinite(w) && w > 0) ? widths : undefined;
+}
+
 /**
  * Extracts a structured visual representation of a `.docx` file — including Headers,
  * Body (paragraphs & tables), and Footers — plus automatic 6-type periodicity detection.
@@ -1122,6 +1220,16 @@ export async function extractVisualDocxModel(
 
   const scheduleTableIndexSet = new Set<number>(analysis.tables.map((t) => t.tableIndex));
 
+  // Parse body first so page geometry is known for table column width fallbacks
+  const bodyXmlStr = await zip.files['word/document.xml'].async('string');
+  const bodyDoc = parseXmlDocument(bodyXmlStr);
+  getElementsByWordLocalName(bodyDoc, 'p').forEach((p) => coalesceSplitTagsInParagraph(p));
+  const bodyEl = getElementsByWordLocalName(bodyDoc, 'body')[0];
+  const docxPageLayout = bodyEl ? extractDocxPageLayout(bodyEl) : undefined;
+  const contentWidthPt = docxPageLayout
+    ? Math.max(200, docxPageLayout.widthPt - docxPageLayout.marginLeftPt - docxPageLayout.marginRightPt)
+    : 451;
+
   const extractBlocksFromContainer = (
     containerEl: Element,
     pPrefix: string,
@@ -1131,6 +1239,7 @@ export async function extractVisualDocxModel(
   ): VisualDocxBlock[] => {
     const blocks: VisualDocxBlock[] = [];
     const { ordered } = collectWordContainerBlocks(containerEl);
+    let prevParagraph: { address: string; text: string } | null = null;
 
     for (const entry of ordered) {
       const el = entry.el;
@@ -1174,7 +1283,7 @@ export async function extractVisualDocxModel(
             if (colonIdx > 0) {
               const labelPart = text.slice(0, colonIdx).trim();
               const valuePart = text.slice(colonIdx + 1).trim();
-              const matched = detectScalarFieldFromLabel(labelPart);
+              const matched = detectAnyFieldFromLabel(labelPart);
               if (matched && isPlaceholderValue(valuePart)) {
                 initialAutoMapping.scalarBindings[address] = {
                   fields: [matched],
@@ -1186,8 +1295,37 @@ export async function extractVisualDocxModel(
               }
             }
           }
+        } else if (prevParagraph && !initialAutoMapping.scalarBindings[address]) {
+          // "Habilidades:" on one line followed by an empty line where the answer goes
+          const prevText = prevParagraph.text.trim();
+          if (prevText.endsWith(':') && !prevText.includes('{{')) {
+            const labelPart = prevText.slice(0, -1).trim();
+            const matched = detectAnyFieldFromLabel(labelPart);
+            const prevBinding = initialAutoMapping.scalarBindings[prevParagraph.address];
+            const canMovePrevAutoBinding = Boolean(
+              prevBinding &&
+                prevBinding.origin === 'auto' &&
+                prevBinding.insertMode === 'smart' &&
+                prevBinding.fields.length === 1 &&
+                prevBinding.fields[0] === matched
+            );
+            if (matched && (!prevBinding || canMovePrevAutoBinding)) {
+              if (canMovePrevAutoBinding) {
+                delete initialAutoMapping.scalarBindings[prevParagraph.address];
+              }
+              initialAutoMapping.scalarBindings[address] = {
+                fields: [matched],
+                fieldKey: matched,
+                separator: 'dash',
+                insertMode: 'replace',
+                origin: 'auto',
+              };
+            }
+          }
         }
+        prevParagraph = { address, text };
       } else if (entry.kind === 'tbl') {
+        prevParagraph = null;
         const tIdx = entry.index;
         const tableId = `${tableIdPrefix}${tIdx}`;
         const trEls = getDirectChildrenByLocalName(el, 'tr');
@@ -1196,11 +1334,15 @@ export async function extractVisualDocxModel(
 
         if (isBody) signatureParts.push(`t${tIdx}:${trEls.length}`);
 
-        // Track active vertical merges keyed by grid column start position
+        // Track active vertical merges and grid column starts for vertical label detection
         const activeVMergeByGridCol = new Map<number, VisualDocxCell>();
+        const rowGridMaps: Map<number, VisualDocxCell>[] = [];
+        const gridStartByAddress = new Map<string, number>();
+        const horizontallyBoundLabels = new Set<string>();
 
         trEls.forEach((trEl, rIdx) => {
           const tcEls = getDirectChildrenByLocalName(trEl, 'tc');
+          const rowGridMap = new Map<number, VisualDocxCell>();
           let gridColCursor = 0;
           const cells: VisualDocxCell[] = tcEls.map((tcEl, cIdx) => {
             const firstP = getDirectChildrenByLocalName(tcEl, 'p')[0];
@@ -1230,6 +1372,9 @@ export async function extractVisualDocxModel(
               align: getWordAlign(firstP),
             };
 
+            gridStartByAddress.set(cellObj.address, currentGridCol);
+            rowGridMap.set(currentGridCol, cellObj);
+
             if (vMergeState === 'restart') {
               activeVMergeByGridCol.set(currentGridCol, cellObj);
             } else if (vMergeState === 'continue') {
@@ -1244,6 +1389,8 @@ export async function extractVisualDocxModel(
 
             return cellObj;
           });
+
+          rowGridMaps.push(rowGridMap);
 
           if (isBody && rIdx === 0) {
             signatureParts.push(cells.map((c) => c.text.slice(0, 12).toLowerCase()).join(','));
@@ -1275,17 +1422,26 @@ export async function extractVisualDocxModel(
                 const colonIdx = text.indexOf(':');
                 const labelCandidate = colonIdx > 0 ? text.slice(0, colonIdx).trim() : text;
                 const valuePart = colonIdx > 0 ? text.slice(colonIdx + 1).trim() : '';
-                const matched = detectScalarFieldFromLabel(labelCandidate);
+                const matched = detectAnyFieldFromLabel(labelCandidate);
 
                 if (matched) {
                   const nextCell = cells[cIdx + 1];
+                  const nextCellHasTagOrBinding = Boolean(
+                    nextCell &&
+                      !nextCell.isMergedSlave &&
+                      (nextCell.text.includes('{{') ||
+                        Boolean(initialAutoMapping.scalarBindings[nextCell.address]))
+                  );
                   const hasEmptyAdj = Boolean(
                     nextCell &&
                       !nextCell.isMergedSlave &&
                       isPlaceholderValue(nextCell.text) &&
-                      !nextCell.text.includes('{{')
+                      !nextCell.text.includes('{{') &&
+                      !initialAutoMapping.scalarBindings[nextCell.address]
                   );
-                  if (valuePart === '' && hasEmptyAdj && nextCell) {
+                  if (valuePart === '' && nextCellHasTagOrBinding) {
+                    horizontallyBoundLabels.add(cell.address);
+                  } else if (valuePart === '' && hasEmptyAdj && nextCell) {
                     initialAutoMapping.scalarBindings[nextCell.address] = {
                       fields: [matched],
                       fieldKey: matched,
@@ -1293,7 +1449,12 @@ export async function extractVisualDocxModel(
                       insertMode: 'replace',
                       origin: 'auto',
                     };
-                  } else if (colonIdx > 0 && isPlaceholderValue(valuePart)) {
+                    horizontallyBoundLabels.add(cell.address);
+                  } else if (
+                    colonIdx > 0 &&
+                    isPlaceholderValue(valuePart) &&
+                    !initialAutoMapping.scalarBindings[cell.address]
+                  ) {
                     initialAutoMapping.scalarBindings[cell.address] = {
                       fields: [matched],
                       fieldKey: matched,
@@ -1301,6 +1462,7 @@ export async function extractVisualDocxModel(
                       insertMode: 'smart',
                       origin: 'auto',
                     };
+                    horizontallyBoundLabels.add(cell.address);
                   }
                 }
               }
@@ -1310,11 +1472,57 @@ export async function extractVisualDocxModel(
           rows.push({ rowIndex: rIdx, cells });
         });
 
+        // Vertical label-above-empty-cell pass for non-schedule form tables
+        if (!isScheduleTbl && rows.length >= 2) {
+          for (let rIdx = 0; rIdx < rows.length - 1; rIdx++) {
+            for (const cell of rows[rIdx].cells) {
+              if (
+                cell.isMergedSlave ||
+                !cell.text ||
+                cell.text.includes('{{') ||
+                initialAutoMapping.scalarBindings[cell.address] ||
+                horizontallyBoundLabels.has(cell.address)
+              ) {
+                continue;
+              }
+              const colonIdx = cell.text.indexOf(':');
+              const labelCandidate = colonIdx > 0 ? cell.text.slice(0, colonIdx).trim() : cell.text;
+              const valuePart = colonIdx > 0 ? cell.text.slice(colonIdx + 1).trim() : '';
+              if (valuePart !== '' && !isPlaceholderValue(valuePart)) continue;
+
+              const matched = detectAnyFieldFromLabel(labelCandidate);
+              if (!matched) continue;
+
+              const belowRowIdx = rIdx + (cell.rowSpan || 1);
+              if (belowRowIdx >= rows.length) continue;
+              const startGridCol = gridStartByAddress.get(cell.address);
+              if (startGridCol === undefined) continue;
+              const belowCell = rowGridMaps[belowRowIdx]?.get(startGridCol);
+              if (
+                belowCell &&
+                !belowCell.isMergedSlave &&
+                isPlaceholderValue(belowCell.text) &&
+                !belowCell.text.includes('{{') &&
+                !initialAutoMapping.scalarBindings[belowCell.address]
+              ) {
+                initialAutoMapping.scalarBindings[belowCell.address] = {
+                  fields: [matched],
+                  fieldKey: matched,
+                  separator: 'dash',
+                  insertMode: 'replace',
+                  origin: 'auto',
+                };
+              }
+            }
+          }
+        }
+
         blocks.push({
           kind: 'table',
           tableId,
           tableIndex: tIdx,
           rows,
+          colWidthsPt: extractDocxTableColWidthsPt(el, contentWidthPt),
         });
       }
     }
@@ -1349,10 +1557,6 @@ export async function extractVisualDocxModel(
   }
 
   // Extract Body (`word/document.xml`)
-  const bodyXmlStr = await zip.files['word/document.xml'].async('string');
-  const bodyDoc = parseXmlDocument(bodyXmlStr);
-  getElementsByWordLocalName(bodyDoc, 'p').forEach((p) => coalesceSplitTagsInParagraph(p));
-  const bodyEl = getElementsByWordLocalName(bodyDoc, 'body')[0];
   const docxBlocks = bodyEl
     ? extractBlocksFromContainer(bodyEl, 'docx:p:', 'docx:tbl:', 'docx-table-', true)
     : [];
@@ -1436,6 +1640,7 @@ export async function extractVisualDocxModel(
     docxHeaders,
     docxBlocks,
     docxFooters,
+    docxPageLayout,
     initialAutoMapping,
   };
 }

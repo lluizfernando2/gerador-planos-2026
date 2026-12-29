@@ -252,7 +252,7 @@ export function detectPlanPeriodicity(params: {
     return {
       detected: 'semanal',
       confidence: 'padrao',
-      reason: 'Periodicidade padrão (Semanal) aplicada — altere em um clique se preferir outro formato.',
+      reason: 'Periodicidade padrão (Semanal) aplicada. Altere acima se preferir outro formato.',
       scores,
     };
   }
@@ -310,7 +310,7 @@ function combineDateRanges(periods: string[]): string {
   if (firstMatch && lastDate) {
     return `${firstMatch[1]} a ${lastDate}`;
   }
-  return `${clean[0]} — ${clean[clean.length - 1]}`;
+  return `${clean[0]} a ${clean[clean.length - 1]}`;
 }
 
 function combineAulasList(aulasChunks: string[]): string {

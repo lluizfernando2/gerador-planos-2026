@@ -6,7 +6,6 @@ export interface UpdateInfoModalProps {
   isOpen: boolean;
   updateCount: number;
   lastUpdateFormatted: string;
-  onSimulateUpdate: () => void;
   onClose: () => void;
 }
 
@@ -14,7 +13,6 @@ export function UpdateInfoModal({
   isOpen,
   updateCount,
   lastUpdateFormatted,
-  onSimulateUpdate,
   onClose,
 }: UpdateInfoModalProps) {
   return (
@@ -24,56 +22,53 @@ export function UpdateInfoModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/55 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+          className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="update-modal-title"
         >
           <motion.div
             initial={{ scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.97, opacity: 0 }}
-            className="bg-[var(--bg-card)] rounded-lg shadow-xl border border-[var(--border-subtle)] max-w-md w-full overflow-hidden text-[var(--ink-primary)]"
+            className="bg-[var(--bg-card)] rounded-xl shadow-2xl border border-[var(--border-subtle)] max-w-md w-full overflow-hidden text-[var(--ink-primary)]"
           >
             <div className="px-6 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
-              <h3 className="text-base font-semibold tracking-tight">Versão do sistema</h3>
+              <h2 id="update-modal-title" className="text-[20px] font-semibold tracking-[-0.02em]">
+                Versão do sistema
+              </h2>
               <button
                 type="button"
                 onClick={onClose}
-                className="ui-btn ui-btn-ghost w-8 px-0"
+                className="ui-btn ui-btn-ghost w-11 px-0"
                 aria-label="Fechar"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="p-6 space-y-4">
-              <dl className="bg-[var(--bg-inset)] border border-[var(--border-subtle)] rounded-md divide-y divide-[var(--border-subtle)] text-xs">
-                <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <dl className="bg-[var(--bg-inset)] rounded-lg divide-y divide-[var(--border-subtle)] text-[16px]">
+                <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                   <dt className="text-[var(--ink-secondary)] font-medium">Versão atual</dt>
-                  <dd className="font-mono font-semibold text-[var(--ink-primary)] tabular-nums">
+                  <dd className="font-semibold text-[var(--ink-primary)] tabular-nums">
                     #{updateCount}
                   </dd>
                 </div>
-                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                   <dt className="text-[var(--ink-secondary)] font-medium">Última atualização</dt>
-                  <dd className="font-medium text-[var(--ink-primary)] tabular-nums">
+                  <dd className="font-semibold text-[var(--ink-primary)] tabular-nums">
                     {lastUpdateFormatted}
                   </dd>
                 </div>
               </dl>
 
-              <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                Este registro acompanha localmente as atualizações de base curricular, correções e melhorias na geração de documentos.
+              <p className="text-[14px] text-[var(--ink-secondary)] leading-relaxed">
+                Todas as matrizes curriculares (2026 e 2027), modelos Word/Excel e o editor de PDF funcionam diretamente no seu navegador, sem enviar seus documentos para servidores externos.
               </p>
             </div>
 
-            <div className="px-6 py-3.5 bg-[var(--bg-inset)] border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={onSimulateUpdate}
-                className="ui-btn ui-btn-secondary"
-              >
-                Registrar revisão (+1)
-              </button>
-
+            <div className="px-6 py-4 bg-[var(--bg-inset)] border-t border-[var(--border-subtle)] flex justify-end">
               <button
                 type="button"
                 onClick={onClose}

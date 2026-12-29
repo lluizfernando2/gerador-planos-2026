@@ -28,14 +28,14 @@ export default function ThemeToggle() {
     <button
       onClick={() => setIsDark(!isDark)}
       type="button"
-      className="ui-btn ui-btn-ghost w-8 px-0"
+      className="ui-btn ui-btn-secondary w-11 px-0"
       aria-label={label}
       title={label}
     >
       {isDark ? (
-        <Sun className="w-4 h-4" aria-hidden="true" />
+        <Sun className="w-5 h-5" aria-hidden="true" />
       ) : (
-        <Moon className="w-4 h-4" aria-hidden="true" />
+        <Moon className="w-5 h-5" aria-hidden="true" />
       )}
     </button>
   );

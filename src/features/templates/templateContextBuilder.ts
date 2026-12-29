@@ -256,6 +256,40 @@ export function detectScalarFieldFromLabel(rawText: string): TemplateScalarKey |
   return null;
 }
 
+/**
+ * Detects form-style labels that should receive a consolidated curriculum summary
+ * (e.g. "Habilidades:" or "Objetos de conhecimento") when they appear outside a
+ * repeating schedule table. Used by the visual page view auto-detection.
+ */
+export function detectSummaryFieldFromLabel(rawText: string): TemplateScalarKey | null {
+  const raw = String(rawText || '').trim();
+  if (!raw || raw.includes('{{')) return null;
+  const norm = normalizeLookupText(raw.replace(/:\s*$/, ''));
+  if (!norm || norm.length > 48) return null;
+
+  if (/\b(conteudo|conteudos|objeto de conhecimento|objetos de conhecimento|conteudos programaticos)\b/.test(norm)) {
+    return 'resumo_conteudos';
+  }
+  if (
+    /\b(habilidade|habilidades|aprendizagem essencial|aprendizagens essenciais|competencia|competencias)\b/.test(norm)
+  ) {
+    return 'resumo_habilidades';
+  }
+  if (/\b(objetivo|objetivos|objetivos de aprendizagem|objetivos gerais)\b/.test(norm)) return 'resumo_objetivos';
+  if (/\b(estrategia|estrategias|metodologia|metodologias|procedimento|procedimentos|recursos didaticos)\b/.test(norm)) {
+    return 'resumo_estrategias';
+  }
+  if (/\b(avaliacao|avaliacoes|instrumentos de avaliacao|criterios de avaliacao)\b/.test(norm)) {
+    return 'resumo_avaliacoes';
+  }
+  return null;
+}
+
+/** Combined label detector: identification fields first, then curriculum summaries. */
+export function detectAnyFieldFromLabel(rawText: string): TemplateScalarKey | null {
+  return detectScalarFieldFromLabel(rawText) || detectSummaryFieldFromLabel(rawText);
+}
+
 export function detectColumnKeyFromHeader(rawHeader: string): TemplateColumnKey | null {
   const raw = String(rawHeader || '').trim();
   if (!raw || raw.includes('{{') || raw.includes(':')) return null;
@@ -761,21 +795,41 @@ export function buildTemplatePlanContext(params: BuildTemplateContextParams): Te
   })();
 
   const prefix = options.listStyle === 'bullets' ? '• ' : '';
-  const uniqueSummaryContents = Array.from(new Set(aulas.map((a) => a.titulo).filter(Boolean))).map(
-    (t) => `${prefix}${t}`
+  const normalizeSummaryItem = (raw: string): string => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    if (!prefix) return trimmed;
+    const withoutLeadingBullet = trimmed.replace(/^(?:[•\u2022*]\s*)+/, '').trim();
+    return withoutLeadingBullet ? `${prefix}${withoutLeadingBullet}` : '';
+  };
+
+  const uniqueSummaryContents = Array.from(
+    new Set(aulas.map((a) => normalizeSummaryItem(a.titulo)).filter(Boolean))
   );
-  const uniqueSummarySkills = Array.from(new Set(aulas.map((a) => a.habilidades).filter(Boolean))).map(
-    (s) => `${prefix}${s}`
+  const uniqueSummarySkills = Array.from(
+    new Set(aulas.map((a) => normalizeSummaryItem(a.habilidades)).filter(Boolean))
   );
-  const uniqueSummaryObjectives = Array.from(new Set(aulas.map((a) => a.objetivos).filter(Boolean))).map(
-    (o) => `${prefix}${o}`
+  const uniqueSummaryObjectives = Array.from(
+    new Set(aulas.map((a) => normalizeSummaryItem(a.objetivos)).filter(Boolean))
   );
   const uniqueSummaryStrategies = Array.from(
-    new Set(semanas.map((w) => w.estrategia).filter((e) => e && e.toLowerCase() !== 'não se aplica'))
-  ).map((e) => `${prefix}${e}`);
+    new Set(
+      semanas
+        .map((w) => w.estrategia)
+        .filter((e) => e && e.toLowerCase() !== 'não se aplica')
+        .map((e) => normalizeSummaryItem(e))
+        .filter(Boolean)
+    )
+  );
   const uniqueSummaryEvaluations = Array.from(
-    new Set(semanas.map((w) => w.avaliacao).filter((e) => e && e.toLowerCase() !== 'não se aplica'))
-  ).map((e) => `${prefix}${e}`);
+    new Set(
+      semanas
+        .map((w) => w.avaliacao)
+        .filter((e) => e && e.toLowerCase() !== 'não se aplica')
+        .map((e) => normalizeSummaryItem(e))
+        .filter(Boolean)
+    )
+  );
 
   const resumoSemestral = semestres
     .map((row) => `${row.bimestre} (${row.periodo || row.semana}): ${row.aulas}`)

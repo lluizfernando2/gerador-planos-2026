@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import { sanitizePreviewHtml } from '../../lib/sanitizePreviewHtml';
 import { documentEngine } from './documentEngine';
+import { generateLessonPlanPdfBlob } from '../pdf/pdfEngine';
 import { AcademicYear, CurriculumItem, MarginSettings, PlanFormat, WeekPlan } from '../../types';
 
 export function sanitizeHtmlForExport(html: string): string {
@@ -272,6 +273,25 @@ export async function downloadPlanDocument(options: {
     triggerFileDownload(legacyBlob, `Plano_Ensino_${year}_${options.format}.doc`);
     return 'doc';
   }
+}
+
+export async function downloadPlanPdf(options: {
+  escola: string;
+  docente: string;
+  segmento: string;
+  componente: string;
+  serie: string;
+  bimestre: string;
+  semanas: WeekPlan[];
+  trabalhosDate: string;
+  avaliacoesDate: string;
+  format: PlanFormat;
+  margins: MarginSettings;
+  academicYear?: AcademicYear;
+}): Promise<number> {
+  const result = await generateLessonPlanPdfBlob(options);
+  triggerFileDownload(result.blob, result.fileName);
+  return result.pageCount;
 }
 
 export function exportCurriculumToExcel(
