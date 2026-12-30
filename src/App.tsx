@@ -1,7 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Check, AlertCircle, AlertTriangle, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
-import { AcademicYear, CurriculumItem, MarginSettings, PlanFormat, WeekPlan } from './types';
+import {
+  AcademicYear,
+  CurriculumItem,
+  DEFAULT_PLAN_DISPLAY_OPTIONS,
+  MarginSettings,
+  PlanDisplayOptions,
+  PlanFormat,
+  WeekPlan,
+} from './types';
 import GuidedTour from './components/GuidedTour';
 import AppLayout, { MainTabId } from './components/AppLayout';
 import { WelcomePixModal } from './components/WelcomePixModal';
@@ -37,12 +45,14 @@ import {
   CustomWeeksAccordion,
   CustomWeekAllocation,
   AvailableLessonsPanel,
+  PlanDisplayOptionsPanel,
   GeminiAlertModal,
   MarginSettingsModal,
   UpdateInfoModal,
 } from './components/planning';
 import { TemplateFillerWorkspace } from './components/templates';
 import { PdfEditorWorkspace } from './components/pdf/PdfEditorWorkspace';
+import { SpecificDocumentsWorkspace } from './components/seducDocuments';
 
 export { sanitizeTextForAE, sanitizeTextForBloom };
 
@@ -155,6 +165,26 @@ export default function App() {
       // ignore storage quota errors
     }
   }, [marginSettings]);
+
+  const [planDisplayOptions, setPlanDisplayOptions] = useState<PlanDisplayOptions>(() => {
+    try {
+      const saved = localStorage.getItem('plan_display_options_v1');
+      if (saved) {
+        return { ...DEFAULT_PLAN_DISPLAY_OPTIONS, ...JSON.parse(saved) };
+      }
+    } catch {
+      // ignore invalid stored options
+    }
+    return { ...DEFAULT_PLAN_DISPLAY_OPTIONS };
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('plan_display_options_v1', JSON.stringify(planDisplayOptions));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [planDisplayOptions]);
 
   const [showMarginModal, setShowMarginModal] = useState(false);
 
@@ -444,6 +474,63 @@ export default function App() {
     });
   };
 
+  const buildPlanWithOptions = useCallback(
+    (displayOptionsOverride: PlanDisplayOptions) =>
+      generateBimesterPlan({
+        dataSource,
+        orderedSelectedLessons,
+        planSubject,
+        planGrade,
+        planBimester,
+        planFormat,
+        uploadedDb,
+        weeklyCustomAllocations,
+        items,
+        schoolName,
+        docenteName,
+        selectedSegment,
+        trabalhosDate,
+        avaliacoesDate,
+        sarespDate,
+        academicYear,
+        displayOptions: displayOptionsOverride,
+      }),
+    [
+      dataSource,
+      orderedSelectedLessons,
+      planSubject,
+      planGrade,
+      planBimester,
+      planFormat,
+      uploadedDb,
+      weeklyCustomAllocations,
+      items,
+      schoolName,
+      docenteName,
+      selectedSegment,
+      trabalhosDate,
+      avaliacoesDate,
+      sarespDate,
+      academicYear,
+    ]
+  );
+
+  const handleChangePlanDisplayOptions = useCallback(
+    (nextOptions: PlanDisplayOptions) => {
+      setPlanDisplayOptions(nextOptions);
+      if (generatedDocHtml) {
+        try {
+          const { docHtml, fullWeeks } = buildPlanWithOptions(nextOptions);
+          setGeneratedDocHtml(docHtml);
+          setGeneratedWeeks(fullWeeks);
+        } catch (err) {
+          console.error('Instant plan refresh failed:', err);
+        }
+      }
+    },
+    [generatedDocHtml, buildPlanWithOptions]
+  );
+
   const handleGeneratePlan = () => {
     setIsGeneratingPlan(true);
     if (planTimerRef.current !== null) {
@@ -452,24 +539,7 @@ export default function App() {
 
     planTimerRef.current = window.setTimeout(() => {
       try {
-        const { docHtml, fullWeeks } = generateBimesterPlan({
-          dataSource,
-          orderedSelectedLessons,
-          planSubject,
-          planGrade,
-          planBimester,
-          planFormat,
-          uploadedDb,
-          weeklyCustomAllocations,
-          items,
-          schoolName,
-          docenteName,
-          selectedSegment,
-          trabalhosDate,
-          avaliacoesDate,
-          sarespDate,
-          academicYear,
-        });
+        const { docHtml, fullWeeks } = buildPlanWithOptions(planDisplayOptions);
         setGeneratedDocHtml(docHtml);
         setGeneratedWeeks(fullWeeks);
         showToast('Plano de ensino gerado com sucesso.');
@@ -545,6 +615,7 @@ export default function App() {
       academicYear,
       format: planFormat,
       margins: marginSettings,
+      displayOptions: planDisplayOptions,
     });
 
     if (downloadedExt === 'docx') {
@@ -575,6 +646,7 @@ export default function App() {
         academicYear,
         format: planFormat,
         margins: marginSettings,
+        displayOptions: planDisplayOptions,
       });
       showToast(`Arquivo PDF baixado com sucesso (${pages} página(s)).`);
       handleOpenSupportAfterDownload();
@@ -667,7 +739,21 @@ export default function App() {
         weeksCount={weeksCount}
         academicYear={academicYear}
       >
-        {activeTab === 'custom-template' ? (
+        {activeTab === 'specific-documents' ? (
+          <SpecificDocumentsWorkspace
+            academicYear={academicYear}
+            selectedSegment={selectedSegment}
+            planSubject={planSubject}
+            planGrade={planGrade}
+            planBimester={planBimester}
+            schoolName={schoolName}
+            docenteName={docenteName}
+            defaultIncludeSkillCodes={planDisplayOptions.includeSkillCodes}
+            defaultHighlightPrioritySkills={planDisplayOptions.highlightPrioritySkills}
+            onAfterDownload={handleOpenSupportAfterDownload}
+            onNotify={showToast}
+          />
+        ) : activeTab === 'custom-template' ? (
           <div className="space-y-6">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div className="space-y-1.5">
@@ -845,6 +931,13 @@ export default function App() {
                   />
                 )}
 
+                <PlanDisplayOptionsPanel
+                  options={planDisplayOptions}
+                  onChange={handleChangePlanDisplayOptions}
+                  selectedSegment={selectedSegment}
+                  variant="panel"
+                />
+
                 <AvailableLessonsPanel
                   academicYear={academicYear}
                   dataSource={dataSource}
@@ -856,6 +949,8 @@ export default function App() {
                   lessons={availableLessons}
                   selectedPlanLessons={selectedPlanLessons}
                   isGeneratingPlan={isGeneratingPlan}
+                  highlightPrioritySkills={planDisplayOptions.highlightPrioritySkills}
+                  includeSkillCodes={planDisplayOptions.includeSkillCodes}
                   onSelectAll={selectAllPlanLessons}
                   onDeselectAll={deselectAllPlanLessons}
                   onToggleLesson={togglePlanLesson}
@@ -877,26 +972,34 @@ export default function App() {
                     </p>
                   </div>
                 ) : generatedDocHtml ? (
-                  <DocumentFrame
-                    htmlContent={generatedDocHtml}
-                    marginSettings={marginSettings}
-                    planFormat={planFormat}
-                    isExportingPdf={isExportingPdf}
-                    onOpenMargins={() => setShowMarginModal(true)}
-                    onCopy={handleCopy}
-                    onDownloadDoc={handleDownloadDoc}
-                    onDownloadPdf={handleDownloadPdf}
-                    onDownloadHtml={handleDownloadHtml}
-                    onPrintPdf={handlePrintPdf}
-                    onSaveGoogleDocs={handleSaveGoogleDocs}
-                    onWeekTriggerClick={(weekIdx) => {
-                      const week = generatedWeeks[weekIdx];
-                      if (week) {
-                        const verificadora = week.lessons?.find((l: any) => l.num === 999);
-                        handleOpenGeminiPrompt(verificadora || { previousLessons: week.lessons || [] });
-                      }
-                    }}
-                  />
+                  <>
+                    <PlanDisplayOptionsPanel
+                      options={planDisplayOptions}
+                      onChange={handleChangePlanDisplayOptions}
+                      selectedSegment={selectedSegment}
+                      variant="compact-bar"
+                    />
+                    <DocumentFrame
+                      htmlContent={generatedDocHtml}
+                      marginSettings={marginSettings}
+                      planFormat={planFormat}
+                      isExportingPdf={isExportingPdf}
+                      onOpenMargins={() => setShowMarginModal(true)}
+                      onCopy={handleCopy}
+                      onDownloadDoc={handleDownloadDoc}
+                      onDownloadPdf={handleDownloadPdf}
+                      onDownloadHtml={handleDownloadHtml}
+                      onPrintPdf={handlePrintPdf}
+                      onSaveGoogleDocs={handleSaveGoogleDocs}
+                      onWeekTriggerClick={(weekIdx) => {
+                        const week = generatedWeeks[weekIdx];
+                        if (week) {
+                          const verificadora = week.lessons?.find((l: any) => l.num === 999);
+                          handleOpenGeminiPrompt(verificadora || { previousLessons: week.lessons || [] });
+                        }
+                      }}
+                    />
+                  </>
                 ) : (
                   <section className="ui-panel p-6 sm:p-8 space-y-8">
                     {isMissing2027Subject ? (

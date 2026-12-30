@@ -2,6 +2,7 @@ import { DocumentModelData } from '../documentEngine';
 import { DocumentModel, DocBlock, DocTableRow, DocTableCell } from '../model/DocumentModel';
 import { getVerificationStrategy } from '../../../lib/documentGenerator';
 import { SUBJECT_MAPPINGS } from '../../../data/subjectMappings';
+import { getPriorityExamForSegment, stripSkillCodesFromText } from '../../curriculum/prioritySkills';
 
 export class PlanningToDocumentAdapter {
   /**
@@ -124,7 +125,13 @@ export class PlanningToDocumentAdapter {
       return `${numSemanas}\n\nDatas:\n${datesList}`;
     };
 
-    // 1. IDENTIFICATION TABLE (6 Rows, 3 Structural Columns)
+    const opts = data.displayOptions;
+    const showCalendarDates = opts ? opts.showCalendarDates !== false : true;
+    const highlightPrioritySkills = opts ? opts.highlightPrioritySkills !== false : true;
+    const includeSkillCodes = opts ? opts.includeSkillCodes !== false : true;
+    const examName = getPriorityExamForSegment(data.segmento);
+
+    // 1. IDENTIFICATION TABLE (5 or 6 Rows, 3 Structural Columns)
     const idRows: DocTableRow[] = [
       // Row 1: Escola
       {
@@ -221,8 +228,11 @@ export class PlanningToDocumentAdapter {
           },
         ],
       },
+    ];
+
+    if (showCalendarDates) {
       // Row 6: Calendário
-      {
+      idRows.push({
         cantSplit: true,
         backgroundColorHex: '#FFC000',
         cells: [
@@ -235,8 +245,8 @@ export class PlanningToDocumentAdapter {
             fontSizePt: 9.5,
           },
         ],
-      },
-    ];
+      });
+    }
 
     blocks.push({
       type: 'table',
@@ -279,6 +289,75 @@ export class PlanningToDocumentAdapter {
       spaceAfterPt: 4,
     });
 
+    if (highlightPrioritySkills) {
+      const priorityCodes = new Set<string>();
+      const priorityNotes = new Set<string>();
+      let priorityWeeks = 0;
+
+      data.semanas.forEach((s) => {
+        if (s.prioritySummary && s.prioritySummary.lessonCount > 0) {
+          priorityWeeks++;
+          s.prioritySummary.codes.forEach((c) => priorityCodes.add(c));
+          s.prioritySummary.focusNotes.forEach((n) => priorityNotes.add(n));
+        }
+      });
+
+      if (priorityWeeks > 0) {
+        const lines: string[] = [];
+        if (includeSkillCodes && priorityCodes.size > 0) {
+          lines.push(`Códigos prioritários: ${Array.from(priorityCodes).join(', ')}`);
+        }
+        if (priorityNotes.size > 0) {
+          lines.push(...Array.from(priorityNotes).map((n) => `• ${n}`));
+        }
+        if (lines.length === 0) {
+          lines.push(`Habilidades prioritárias presentes em ${priorityWeeks} semana(s) do bimestre.`);
+        }
+        const headerLabel =
+          examName === 'Provão Paulista'
+            ? 'HABILIDADES PRIORITÁRIAS PARA O PROVÃO PAULISTA / ENEM'
+            : 'HABILIDADES PRIORITÁRIAS PARA O SARESP (ANOS FINAIS)';
+        blocks.push({
+          type: 'table',
+          colWidthsPercent: [100],
+          rows: [
+            {
+              cantSplit: true,
+              cells: [
+                {
+                  text: `★ ${headerLabel}`,
+                  bold: true,
+                  align: 'left',
+                  backgroundColorHex: '#FEF3C7',
+                  textColorHex: '#78350F',
+                  fontSizePt: 10.5,
+                },
+              ],
+            },
+            {
+              cantSplit: true,
+              cells: [
+                {
+                  text: `Resumo: presente(s) em ${priorityWeeks} semana(s).\n${lines.join('\n')}`,
+                  bold: false,
+                  align: 'left',
+                  backgroundColorHex: '#FFFBEB',
+                  textColorHex: '#1F2937',
+                  fontSizePt: 9.5,
+                },
+              ],
+            },
+          ],
+        });
+        blocks.push({
+          type: 'paragraph',
+          text: '',
+          spaceBeforePt: 2,
+          spaceAfterPt: 4,
+        });
+      }
+    }
+
     // 2. WEEKLY TABLES
     data.semanas.forEach((s, idx) => {
       const cleanConteudos = (s.conteudos || '')
@@ -295,6 +374,16 @@ export class PlanningToDocumentAdapter {
           s.estrategia || '',
           idx
         );
+
+      let aeText = this.stripHtml(s.ae || '');
+      let bloomText = this.stripHtml(s.acoes_bloom || '');
+      if (!highlightPrioritySkills) {
+        aeText = aeText.replace(/★\s*Prioritária\s+(?:SARESP|Provão Paulista)\s*/gi, '').trim();
+      }
+      if (!includeSkillCodes) {
+        aeText = stripSkillCodesFromText(aeText);
+        bloomText = stripSkillCodesFromText(bloomText);
+      }
 
       const weekRows: DocTableRow[] = [
         // Row 1: Header Cyan
@@ -341,8 +430,8 @@ export class PlanningToDocumentAdapter {
         {
           cantSplit: true,
           cells: [
-            { text: this.stripHtml(s.ae || ''), align: 'justify' },
-            { text: this.stripHtml(s.acoes_bloom || ''), align: 'justify' },
+            { text: aeText, align: 'justify' },
+            { text: bloomText, align: 'justify' },
           ],
         },
         // Row 6: Conteúdo & Metodologia Headers
@@ -452,8 +541,19 @@ export class PlanningToDocumentAdapter {
       spaceAfterPt: 8,
     });
 
+    const opts = data.displayOptions;
+    const highlightPrioritySkills = opts ? opts.highlightPrioritySkills !== false : true;
+    const includeSkillCodes = opts ? opts.includeSkillCodes !== false : true;
+
     // Append weekly tables as well
     data.semanas.forEach((s) => {
+      let aeText = this.stripHtml(s.ae || '');
+      if (!highlightPrioritySkills) {
+        aeText = aeText.replace(/★\s*Prioritária\s+(?:SARESP|Provão Paulista)\s*/gi, '').trim();
+      }
+      if (!includeSkillCodes) {
+        aeText = stripSkillCodesFromText(aeText) || aeText;
+      }
       blocks.push({
         type: 'table',
         colWidthsPercent: [50, 50],
@@ -475,7 +575,7 @@ export class PlanningToDocumentAdapter {
           {
             cantSplit: true,
             cells: [
-              { text: this.stripHtml(s.ae || '') },
+              { text: aeText },
               { text: this.stripHtml(s.estrategia || '') },
             ],
           },

@@ -1,9 +1,9 @@
 import React from 'react';
-import { BookOpen, FileSpreadsheet, HeartHandshake, History } from 'lucide-react';
+import { BookOpen, Files, FileSpreadsheet, HeartHandshake, History } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import type { AcademicYear } from '../types';
 
-export type MainTabId = 'plan-generator' | 'custom-template';
+export type MainTabId = 'plan-generator' | 'specific-documents' | 'custom-template';
 
 export interface AppLayoutProps {
   children: React.ReactNode;
@@ -35,9 +35,18 @@ const NAV_ITEMS: ReadonlyArray<{
     activeBg: 'bg-[var(--accent-soft)]',
   },
   {
+    id: 'specific-documents',
+    label: 'Documentos específicos',
+    mobileLabel: 'Docs SEDUC',
+    icon: Files,
+    activeText: 'text-[var(--warn-strong)]',
+    activeBar: 'bg-[var(--warn-border)]',
+    activeBg: 'bg-[var(--warn-soft)]',
+  },
+  {
     id: 'custom-template',
     label: 'Editar Template personalizado',
-    mobileLabel: 'Editar Template',
+    mobileLabel: 'Templates',
     icon: FileSpreadsheet,
     activeText: 'text-[var(--success)]',
     activeBar: 'bg-[var(--success-solid)]',
@@ -66,24 +75,24 @@ export default function AppLayout({
     >
       <header className="sticky top-0 z-40 bg-[var(--bg-card)] border-b border-[var(--border-subtle)] shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
         <div className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-[68px] gap-2 sm:gap-4">
-            <div className="flex items-center gap-4 lg:gap-8 min-w-0 flex-1 h-full">
+          <div className="flex items-center justify-between h-[68px] gap-2 sm:gap-3">
+            <div className="flex items-center gap-3 lg:gap-6 min-w-0 flex-1 h-full">
               <button
                 type="button"
                 onClick={() => handleNavClick('plan-generator')}
-                className="flex items-baseline gap-1.5 sm:gap-2.5 text-left cursor-pointer min-w-0 max-w-full rounded-md px-1 py-1 focus-visible:outline-offset-2"
+                className="flex items-baseline gap-1.5 sm:gap-2 text-left cursor-pointer min-w-0 max-w-full rounded-md px-1 py-1 focus-visible:outline-offset-2 shrink-0"
               >
-                <span className="font-bold text-[17px] sm:text-[22px] tracking-[-0.03em] text-[var(--ink-primary)] truncate">
+                <span className="font-bold text-[17px] sm:text-[20px] xl:text-[22px] tracking-[-0.03em] text-[var(--ink-primary)] truncate">
                   Currículo Priorizado
                 </span>
-                <span className="text-[14px] sm:text-[16px] font-semibold text-[var(--accent)] tabular-nums shrink-0">
+                <span className="text-[14px] sm:text-[15px] font-semibold text-[var(--accent)] tabular-nums shrink-0">
                   {academicYear}
                 </span>
               </button>
 
               <nav
                 aria-label="Navegação principal"
-                className="hidden md:flex items-center gap-2 h-full shrink-0"
+                className="hidden md:flex items-center gap-1 lg:gap-2 h-full shrink-0"
               >
                 {NAV_ITEMS.map((item) => {
                   const IconComp = item.icon;
@@ -94,17 +103,17 @@ export default function AppLayout({
                       type="button"
                       onClick={() => handleNavClick(item.id)}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`relative inline-flex items-center gap-2 min-h-[44px] px-4 rounded-lg text-[16px] whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-offset-2 ${
+                      className={`relative inline-flex items-center gap-1.5 lg:gap-2 min-h-[44px] px-2.5 lg:px-3.5 rounded-lg text-[14px] lg:text-[15px] whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-offset-2 ${
                         isActive
                           ? `${item.activeBg} ${item.activeText} font-semibold`
                           : 'text-[var(--ink-secondary)] font-medium hover:bg-[var(--bg-inset)] hover:text-[var(--ink-primary)]'
                       }`}
                     >
-                      <IconComp className="w-5 h-5 shrink-0" aria-hidden="true" />
+                      <IconComp className="w-4 h-4 lg:w-5 lg:h-5 shrink-0" aria-hidden="true" />
                       <span>{item.label}</span>
                       <span
                         aria-hidden="true"
-                        className={`absolute left-3 right-3 bottom-0 h-[3px] rounded-full transition-colors ${
+                        className={`absolute left-2.5 right-2.5 bottom-0 h-[3px] rounded-full transition-colors ${
                           isActive ? item.activeBar : 'bg-transparent'
                         }`}
                       />
@@ -152,12 +161,12 @@ export default function AppLayout({
         {children}
       </main>
 
-      {/* Navegação inferior acessível no mobile (2 abas grandes >= 48px) */}
+      {/* Navegação inferior acessível no mobile (3 abas grandes >= 56px) */}
       <nav
         aria-label="Navegação mobile"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--bg-card)] border-t border-[var(--border-subtle)] shadow-[0_-2px_8px_rgba(15,23,42,0.08)] pb-safe"
       >
-        <div className="grid grid-cols-2 h-[68px]">
+        <div className="grid grid-cols-3 h-[68px]">
           {NAV_ITEMS.map((item) => {
             const IconComp = item.icon;
             const isActive = activeTab === item.id;
@@ -167,7 +176,7 @@ export default function AppLayout({
                 type="button"
                 onClick={() => handleNavClick(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex flex-col items-center justify-center gap-1 min-h-[56px] text-[14px] cursor-pointer transition-colors ${
+                className={`relative flex flex-col items-center justify-center gap-1 min-h-[56px] px-1 text-[13px] cursor-pointer transition-colors ${
                   isActive
                     ? `${item.activeBg} ${item.activeText} font-semibold`
                     : 'text-[var(--ink-secondary)] font-medium'
@@ -175,12 +184,12 @@ export default function AppLayout({
               >
                 <span
                   aria-hidden="true"
-                  className={`absolute top-0 left-3 right-3 h-[3px] rounded-b-full ${
+                  className={`absolute top-0 left-2 right-2 h-[3px] rounded-b-full ${
                     isActive ? item.activeBar : 'bg-transparent'
                   }`}
                 />
                 <IconComp className="w-5 h-5" strokeWidth={isActive ? 2.25 : 1.9} aria-hidden="true" />
-                <span className="whitespace-nowrap">{item.mobileLabel}</span>
+                <span className="whitespace-nowrap truncate max-w-full">{item.mobileLabel}</span>
               </button>
             );
           })}

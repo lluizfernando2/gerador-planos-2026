@@ -13,6 +13,10 @@ import {
   hasOfficial2027SubjectData,
 } from '../../features/curriculum/curriculumMappers';
 import { getWeeksForBimestre } from '../../lib/documentGenerator';
+import {
+  analyzeLessonPriority,
+  getPriorityExamForSegment,
+} from '../../features/curriculum/prioritySkills';
 import { AcademicYear, CurriculumItem } from '../../types';
 
 export interface AvailableLessonsPanelProps {
@@ -26,6 +30,8 @@ export interface AvailableLessonsPanelProps {
   lessons: CurriculumItem[];
   selectedPlanLessons: Set<string>;
   isGeneratingPlan: boolean;
+  highlightPrioritySkills?: boolean;
+  includeSkillCodes?: boolean;
   onSelectAll: (lessons: CurriculumItem[]) => void;
   onDeselectAll: (lessons: CurriculumItem[]) => void;
   onToggleLesson: (key: string) => void;
@@ -44,6 +50,8 @@ export function AvailableLessonsPanel({
   lessons,
   selectedPlanLessons,
   isGeneratingPlan,
+  highlightPrioritySkills = true,
+  includeSkillCodes = true,
   onSelectAll,
   onDeselectAll,
   onToggleLesson,
@@ -130,6 +138,11 @@ export function AvailableLessonsPanel({
     k.startsWith(keyPrefix)
   ).length;
   const weeksCount = getWeeksForBimestre(planBimester, academicYear).length;
+  const examName = getPriorityExamForSegment(selectedSegment);
+  const lessonPriorities = lessons.map((lesson) =>
+    analyzeLessonPriority(lesson, selectedSegment, planSubject)
+  );
+  const priorityCount = lessonPriorities.filter(Boolean).length;
 
   return (
     <section className="ui-panel overflow-hidden flex flex-col max-h-[540px]">
@@ -138,6 +151,11 @@ export function AvailableLessonsPanel({
           <h2 className="ui-panel-title">Aulas do bimestre</h2>
           <p className="text-[14px] text-[var(--ink-muted)] tabular-nums mt-0.5">
             {activeSelectedCount} de {lessons.length} selecionadas
+            {highlightPrioritySkills && priorityCount > 0 && (
+              <span className="text-[#92400E] font-semibold">
+                {' '}· {priorityCount} prioritária(s) {examName}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -160,12 +178,17 @@ export function AvailableLessonsPanel({
 
       <div className="overflow-y-auto atelier-scroll divide-y divide-[var(--border-subtle)] flex-1 bg-[var(--bg-card)]">
         {lessons.length > 0 ? (
-          lessons.map((lesson) => {
+          lessons.map((lesson, idx) => {
             const key =
               dataSource === 'oficial'
                 ? `oficial|${lesson.id}`
                 : `upload|${planSubject}|${lesson.rowIdx}`;
             const isChecked = selectedPlanLessons.has(key);
+            const priority = lessonPriorities[idx];
+            const badgeCode =
+              includeSkillCodes && priority && priority.codes.length > 0
+                ? ` · ${priority.codes[0]}`
+                : '';
             return (
               <label
                 key={key}
@@ -182,11 +205,19 @@ export function AvailableLessonsPanel({
                   className="mt-1 w-5 h-5 rounded border-[var(--border-strong)] cursor-pointer shrink-0"
                 />
                 <div className="min-w-0 space-y-1">
-                  <div className="text-[16px] leading-snug text-[var(--ink-primary)]">
-                    <span className="font-semibold text-[var(--accent)] tabular-nums mr-2">
+                  <div className="text-[16px] leading-snug text-[var(--ink-primary)] flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[var(--accent)] tabular-nums">
                       {lesson.aula}
                     </span>
                     <span className="font-medium">{lesson.titulo}</span>
+                    {highlightPrioritySkills && priority && (
+                      <span
+                        title={priority.focus || `Habilidade prioritária para o ${priority.exam}`}
+                        className="inline-flex items-center px-2 py-0.5 rounded border text-[13px] font-bold bg-[#FEF3C7] text-[#92400E] border-[#F59E0B] leading-tight"
+                      >
+                        ★ {priority.exam}{badgeCode}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[14px] text-[var(--ink-muted)] line-clamp-2 leading-snug">
                     {lesson.conteudo}

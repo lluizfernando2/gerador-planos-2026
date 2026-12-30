@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import { sanitizePreviewHtml } from '../../lib/sanitizePreviewHtml';
 import { documentEngine } from './documentEngine';
 import { generateLessonPlanPdfBlob } from '../pdf/pdfEngine';
-import { AcademicYear, CurriculumItem, MarginSettings, PlanFormat, WeekPlan } from '../../types';
+import { AcademicYear, CurriculumItem, MarginSettings, PlanDisplayOptions, PlanFormat, WeekPlan } from '../../types';
 
 export function sanitizeHtmlForExport(html: string): string {
   if (!html) return '';
@@ -261,6 +261,7 @@ export async function downloadPlanDocument(options: {
   format: PlanFormat;
   margins: MarginSettings;
   academicYear?: AcademicYear;
+  displayOptions?: PlanDisplayOptions;
 }): Promise<'docx' | 'doc'> {
   const year = options.academicYear || '2026';
   try {
@@ -288,6 +289,7 @@ export async function downloadPlanPdf(options: {
   format: PlanFormat;
   margins: MarginSettings;
   academicYear?: AcademicYear;
+  displayOptions?: PlanDisplayOptions;
 }): Promise<number> {
   const result = await generateLessonPlanPdfBlob(options);
   triggerFileDownload(result.blob, result.fileName);

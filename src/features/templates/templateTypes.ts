@@ -70,6 +70,7 @@ export interface TemplateFillOptions {
   includeVerificationActivities: boolean;
   listStyle: 'bullets' | 'plain';
   semesterBimesters?: string[];
+  highlightPrioritySkills?: boolean;
 }
 
 export interface TemplatePeriodRow {

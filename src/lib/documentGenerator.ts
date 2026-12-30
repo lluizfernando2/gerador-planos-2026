@@ -3,7 +3,12 @@ import {
   getBimestreDateRange as getCalendarBimestreDateRange,
   getWeeksForBimestre as getCalendarWeeksForBimestre,
 } from '../features/calendar/academicCalendar';
-import { AcademicYear } from '../types';
+import { AcademicYear, PlanDisplayOptions, PriorityExam } from '../types';
+import {
+  analyzeLessonPriority,
+  getPriorityExamForSegment,
+  stripSkillCodesFromText,
+} from '../features/curriculum/prioritySkills';
 import { sanitizePreviewHtml } from './sanitizePreviewHtml';
 
 function escapeHtml(value: unknown): string {
@@ -155,20 +160,46 @@ export function buildDocumentHTML(
   semanas: any[],
   _trabalhosDate?: string,
   _avaliacoesDate?: string,
-  academicYear: AcademicYear = '2026'
+  academicYear: AcademicYear = '2026',
+  displayOptions?: PlanDisplayOptions
 ) {
+  const hasDisplayOptions = displayOptions !== undefined;
+  const showPriorityHighlights = hasDisplayOptions ? displayOptions.highlightPrioritySkills !== false : false;
+  const includeSkillCodes = hasDisplayOptions ? displayOptions.includeSkillCodes !== false : true;
+  const showBloomReference = hasDisplayOptions ? displayOptions.showBloomReference !== false : true;
+  const showStrategiesLegend = hasDisplayOptions ? displayOptions.showStrategiesLegend !== false : true;
+  const showCalendarDates = hasDisplayOptions ? displayOptions.showCalendarDates !== false : true;
+  const showReferences = hasDisplayOptions ? displayOptions.showReferences !== false : true;
+
+  const examName: PriorityExam = getPriorityExamForSegment(segmento);
+
   // Extract unique AEs for the global AEs block from week list and lessons
   const globalAEs: string[] = [];
+  const priorityGlobalAEs = new Set<string>();
+  const prioritySummaryMap = new Map<string, { code: string; description: string; focus?: string }>();
+  let priorityWeeksCount = 0;
+
   semanas.forEach(s => {
+    if (hasDisplayOptions && s.prioritySummary && s.prioritySummary.lessonCount > 0) {
+      priorityWeeksCount++;
+    }
     if (s.ae) {
-      const matches = String(s.ae).matchAll(/<li>(.*?)<\/li>/g);
+      const matches = String(s.ae).matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g);
       for (const match of matches) {
-        const text = match[1]
+        const rawInner = match[1];
+        const isMarkedPriority = /Prioritária\s+(?:SARESP|Provão Paulista)/i.test(rawInner);
+        const withoutBadge = hasDisplayOptions
+          ? rawInner.replace(/<span[^>]*>★\s*Prioritária\s+(?:SARESP|Provão Paulista)<\/span>/gi, '')
+          : rawInner;
+        let text = withoutBadge
           .replace(/<[^>]*>/g, '')
           .replace(/sistematização\s+e\s+checagem\s+de\s+retenção\s+(dos|de)?\s*conteúdos\.?/gi, '')
           .replace(/como\s+o\s+ensino\s+(está\s+sendo|é)\s+aplicado[^\.\n;]*/gi, '')
           .replace(/\brevisão\b/gi, 'Síntese')
           .trim();
+        if (hasDisplayOptions && !includeSkillCodes) {
+          text = stripSkillCodesFromText(text);
+        }
         if (
           text &&
           !globalAEs.includes(text) &&
@@ -178,12 +209,21 @@ export function buildDocumentHTML(
           !text.toLowerCase().includes('conforme detalhado')
         ) {
           globalAEs.push(text);
+          if (hasDisplayOptions && isMarkedPriority) {
+            priorityGlobalAEs.add(text);
+          }
+        } else if (hasDisplayOptions && text && isMarkedPriority) {
+          priorityGlobalAEs.add(text);
         }
       }
     }
     if (s.lessons && Array.isArray(s.lessons)) {
       s.lessons.forEach((l: any) => {
-        const text = (l.aprendizagem || l.habilidade || l.raw?.habilidadeTexto || '').trim();
+        let text = (l.aprendizagem || l.habilidade || l.raw?.habilidadeTexto || '').trim();
+        const priorityInfo = hasDisplayOptions ? analyzeLessonPriority(l, segmento, componente) : null;
+        if (hasDisplayOptions && !includeSkillCodes) {
+          text = stripSkillCodesFromText(text);
+        }
         if (
           text &&
           !globalAEs.includes(text) &&
@@ -193,9 +233,34 @@ export function buildDocumentHTML(
         ) {
           globalAEs.push(text);
         }
+        if (hasDisplayOptions && priorityInfo) {
+          if (text) priorityGlobalAEs.add(text);
+          const desc = stripSkillCodesFromText(String(l.aprendizagem || l.titulo || '').trim());
+          if (priorityInfo.codes.length > 0) {
+            priorityInfo.codes.forEach((code) => {
+              if (!prioritySummaryMap.has(code)) {
+                prioritySummaryMap.set(code, { code, description: desc, focus: priorityInfo.focus });
+              }
+            });
+          } else if (desc) {
+            const key = desc.slice(0, 60).toLowerCase();
+            if (!prioritySummaryMap.has(key)) {
+              prioritySummaryMap.set(key, { code: '', description: desc, focus: priorityInfo.focus });
+            }
+          }
+        }
       });
     }
   });
+
+  if (hasDisplayOptions && showPriorityHighlights && prioritySummaryMap.size === 0) {
+    priorityGlobalAEs.forEach((aeText) => {
+      const key = aeText.slice(0, 60).toLowerCase();
+      if (!prioritySummaryMap.has(key)) {
+        prioritySummaryMap.set(key, { code: '', description: aeText });
+      }
+    });
+  }
 
   const getBimestreDateRange = (bim: string) => {
     if (academicYear === '2027') {
@@ -226,8 +291,14 @@ export function buildDocumentHTML(
     const estrategiaVerificacaoTexto = s.estrategia_verificacao || getVerificationStrategy(cleanConteudos ? cleanConteudos.toLowerCase() : '', s.estrategia || '', idx);
     const safePeriodo = escapeHtml(s.periodo || '');
     const safeAulasEscopo = escapeHtml(s.aulas_escopo || '');
-    const safeAeHtml = sanitizePreviewHtml(String(s.ae || ''));
-    const safeBloomHtml = sanitizePreviewHtml(String(s.acoes_bloom || ''));
+    const safeAeHtml = sanitizePreviewHtml(
+      hasDisplayOptions && !includeSkillCodes ? stripSkillCodesFromText(String(s.ae || '')) : String(s.ae || '')
+    );
+    const safeBloomHtml = sanitizePreviewHtml(
+      hasDisplayOptions && !includeSkillCodes
+        ? stripSkillCodesFromText(String(s.acoes_bloom || ''))
+        : String(s.acoes_bloom || '')
+    );
     const safeConteudosHtml = sanitizePreviewHtml(cleanConteudos || '');
     const safeEstrategiaHtml = sanitizePreviewHtml(String(s.estrategia || ''));
     const safeVerificacao = escapeHtml(estrategiaVerificacaoTexto);
@@ -391,7 +462,9 @@ export function buildDocumentHTML(
             </tr>
             <tr>
               <td colspan="3" style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; line-height: 1.25; font-size: 11pt; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                <strong>Datas:</strong><br />
+                ${hasDisplayOptions && !showCalendarDates ? (
+                  `<strong>${escapeHtml(academicYear === '2027' ? (bimestre === '4º Bimestre' ? '12 semanas' : '11 semanas') : (bimestre === '4º Bimestre' ? '11 semanas' : '10 semanas'))}</strong>`
+                ) : `<strong>Datas:</strong><br />
                 ${academicYear === '2027' ? (
                   bimestre === '1º Bimestre' ? `
                   11 semanas (11/02/2027 a 23/04/2027)<br />
@@ -454,7 +527,7 @@ export function buildDocumentHTML(
                   PROVA DE RECUPERAÇÃO: 03 a 07/08/2026<br />
                   OLISP: 24 a 28/08/2026<br />
                   PROVA PAULISTA 3º BIMESTRE: 21 a 25/09/2026
-                `)}
+                `)}`}
               </td>
             </tr>
           </tbody>
@@ -474,11 +547,45 @@ export function buildDocumentHTML(
           <tr>
             <td style="border: 1pt solid black; padding: 6pt; vertical-align: top;">
               <strong style="color: #002060; font-size: 11pt; display: block; margin-bottom: 4pt;">APRENDIZAGENS ESSENCIAIS (AE) DO BIMESTRE:</strong>
-              ${globalAEs.length > 0 ? `<ul style="margin: 0; padding-left: 15pt;">` + globalAEs.map(ae => `<li style="margin-bottom: 3pt; text-align: justify;">${escapeHtml(ae)}</li>`).join('') + `</ul>` : '<p style="margin: 0;">Conforme detalhado no cronograma semanal.</p>'}
+              ${globalAEs.length > 0 ? `<ul style="margin: 0; padding-left: 15pt;">` + globalAEs.map(ae => {
+                if (hasDisplayOptions && showPriorityHighlights && priorityGlobalAEs.has(ae)) {
+                  const badgeLabel = examName === 'Provão Paulista' ? '★ Provão Paulista' : '★ SARESP';
+                  return `<li style="margin-bottom: 4pt; text-align: justify; background-color: #FFFBEB; border-left: 3px solid #D97706; padding: 2pt 5pt;"><span style="display: inline-block; background-color: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; border-radius: 3px; padding: 0 4pt; font-size: 8.5pt; font-weight: bold; margin-right: 4pt;">${badgeLabel}</span> ${escapeHtml(ae)}</li>`;
+                }
+                return `<li style="margin-bottom: 3pt; text-align: justify;">${escapeHtml(ae)}</li>`;
+              }).join('') + `</ul>` : '<p style="margin: 0;">Conforme detalhado no cronograma semanal.</p>'}
             </td>
           </tr>
         </table>
-
+${hasDisplayOptions && showPriorityHighlights && prioritySummaryMap.size > 0 ? `
+        <!-- Priority Skills Summary Box (SARESP / Provão Paulista) -->
+        <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 8pt; margin-bottom: 0pt; border: 1pt solid #D97706; font-size: 10.5pt; line-height: 1.2; font-family: Cambria, 'Cambria Math', Georgia, serif;">
+          <tr>
+            <td style="background-color: #FEF3C7; border: 1pt solid #D97706; padding: 5pt 8pt; text-align: left; font-weight: bold; font-size: 10.5pt; color: #78350F; text-transform: uppercase;">
+              ★ ${examName === 'Provão Paulista'
+                ? 'HABILIDADES PRIORITÁRIAS PARA O PROVÃO PAULISTA / ENEM (ENSINO MÉDIO)'
+                : 'HABILIDADES PRIORITÁRIAS PARA O SARESP (ANOS FINAIS)'}
+            </td>
+          </tr>
+        </table>
+        <table border="1" style="width: 100%; border-collapse: collapse; margin-bottom: 12pt; border: 1pt solid #D97706; border-top: none; font-size: 10pt; line-height: 1.25; font-family: Cambria, 'Cambria Math', Georgia, serif;">
+          <tr>
+            <td style="border: 1pt solid #D97706; padding: 6pt 8pt; background-color: #FFFBEB; color: #1F2937; vertical-align: top;">
+              <p style="margin: 0 0 5pt 0; color: #78350F; font-size: 9.5pt;"><strong>Resumo do bimestre:</strong> ${prioritySummaryMap.size} habilidade(s) prioritária(s) identificada(s) nos planos oficiais${priorityWeeksCount > 0 ? ` · presente(s) em ${priorityWeeksCount} semana(s)` : ''}.</p>
+              <ul style="margin: 0; padding-left: 15pt;">
+                ${Array.from(prioritySummaryMap.values()).map((item) => {
+                  const codePrefix = includeSkillCodes && item.code ? `<strong>${escapeHtml(item.code)}</strong>: ` : '';
+                  const text = escapeHtml(item.description || item.focus || '');
+                  const focusSuffix = item.focus && item.description && item.description !== item.focus
+                    ? ` <span style="color: #92400E;">(${escapeHtml(item.focus)})</span>`
+                    : '';
+                  return `<li style="margin-bottom: 2.5pt; text-align: justify;">${codePrefix}${text}${focusSuffix}</li>`;
+                }).join('')}
+              </ul>
+            </td>
+          </tr>
+        </table>
+` : ''}${showBloomReference ? `
         <!-- Section: Taxonomia de Bloom (Cyan #00b0f0) -->
         <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 12pt; margin-bottom: 0pt; border: 1pt solid black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
           <tr>
@@ -499,7 +606,7 @@ export function buildDocumentHTML(
             </td>
           </tr>
         </table>
-
+` : ''}${showStrategiesLegend ? `
         <!-- Section: ESTRATÉGIA/METODOLOGIAS (Cyan #00b0f0) -->
         <table border="1" style="width: 100%; border-collapse: collapse; margin-bottom: 0pt; border: 1pt solid black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
           <tr>
@@ -534,7 +641,7 @@ export function buildDocumentHTML(
             </td>
           </tr>
         </table>
-
+` : ''}
         <!-- Section 2: PLANO DE AULA SEMANAL (Cyan #00b0f0) -->
         <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 12pt; margin-bottom: 12pt; border: 1pt solid black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
           <tr>
@@ -546,7 +653,7 @@ export function buildDocumentHTML(
 
         <!-- Weekly Tables List -->
         ${tableRows}
-
+${showReferences ? `
         <!-- Section 5: Referências (Yellow #ffc000) -->
         <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 12pt; margin-bottom: 0pt; border: 1pt solid black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
           <tr>
@@ -562,7 +669,7 @@ export function buildDocumentHTML(
               <p style="margin: 0; text-align: justify; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">FERRAZ, Ana Paula do C. M. e BELHOT, Renato V.. <strong>Taxonomia de Bloom: revisão teórica e apresentação das adequações do instrumento para definição de objetivos instrucionais</strong>. Gest. Prod., São Carlos, v. 17, n. 2, p. 421-431, 2010.</p>
             </td>
           </tr>
-        </table>
+        </table>` : ''}
     </div>
   `;
 }

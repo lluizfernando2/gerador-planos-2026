@@ -1,4 +1,5 @@
 import { AcademicYear, CurriculumItem } from '../../types';
+import { analyzeLessonPriority } from '../curriculum/prioritySkills';
 import { normalizeBimester, normalizeFilter } from '../curriculum/subjectCatalog';
 import { generateBimesterPlan } from '../planning/planGenerator';
 import {
@@ -530,7 +531,10 @@ export interface BuildTemplateContextParams {
 function buildLessonRows(
   selectedLessonItems: CurriculumItem[],
   weeks: TemplateWeekRow[],
-  includeSkillCodes: boolean
+  includeSkillCodes: boolean,
+  segment: string,
+  subject: string,
+  highlightPrioritySkills = true
 ): TemplateLessonRow[] {
   const weeksCount = weeks.length;
   return selectedLessonItems.map((lesson, idx) => {
@@ -555,7 +559,13 @@ function buildLessonRows(
       }, [])
       .join(' - ');
 
-    const habilidades = includeSkillCodes ? rawSkill : stripSkillCodes(rawSkill);
+    let habilidades = includeSkillCodes ? rawSkill : stripSkillCodes(rawSkill);
+    if (highlightPrioritySkills) {
+      const priority = analyzeLessonPriority(lesson, segment, subject);
+      if (priority && !/priorit[aá]ria\s+(?:saresp|prov[aã]o\s+paulista)/i.test(habilidades)) {
+        habilidades = `[Prioritária ${priority.exam}] ${habilidades}`.trim();
+      }
+    }
     const objetivos = String(lesson.objetivos || '').trim() || `Compreender e aplicar os conceitos de ${titulo}.`;
     const resolvedWeekIdx = Math.min(
       Math.max(0, weeksCount - 1),
@@ -597,6 +607,7 @@ function mapGeneratedWeeks(
     acoes_bloom: string;
     estrategia: string;
     avaliacao: string;
+    prioritySummary?: { exam: string; codes: string[]; lessonCount: number } | null;
   }>,
   options: TemplateFillOptions
 ): TemplateWeekRow[] {
@@ -607,6 +618,8 @@ function mapGeneratedWeeks(
     }
     return clean || 'Não se aplica';
   };
+
+  const highlightEnabled = options.highlightPrioritySkills !== false;
 
   return fullWeeks.map((week) => {
     let conteudosText = formatField(week.conteudos, false);
@@ -623,12 +636,23 @@ function mapGeneratedWeeks(
       avaliacaoText = avaliacaoText.replace(/Atividade Verificadora de Aprendizagem com /i, 'Avaliação formativa com ');
     }
 
+    let habilidadesText = formatField(week.ae, true);
+    if (!highlightEnabled) {
+      habilidadesText = habilidadesText.replace(/★\s*Prioritária\s+(?:SARESP|Provão Paulista)\s*/gi, '');
+    } else if (
+      week.prioritySummary &&
+      week.prioritySummary.lessonCount > 0 &&
+      !/priorit[aá]ria\s+(?:saresp|prov[aã]o\s+paulista)/i.test(habilidadesText)
+    ) {
+      habilidadesText = `[Prioritária ${week.prioritySummary.exam}] ${habilidadesText}`;
+    }
+
     return {
       semana: `Semana ${week.semana}`,
       periodo: week.periodo || '',
       aulas: week.aulas_escopo || 'Não se aplica',
       conteudos: conteudosText,
-      habilidades: formatField(week.ae, true),
+      habilidades: habilidadesText,
       objetivos: formatField(week.acoes_bloom, false),
       estrategia: htmlToStructuredPlainText(week.estrategia, 'plain') || 'Não se aplica',
       avaliacao: avaliacaoText || 'Formativa',
@@ -687,10 +711,26 @@ function compileSingleBimesterData(params: BuildTemplateContextParams, targetBim
     avaliacoesDate: params.avaliacoesDate,
     sarespDate: params.sarespDate,
     academicYear: params.academicYear || '2026',
+    displayOptions: {
+      highlightPrioritySkills: params.options.highlightPrioritySkills !== false,
+      includeSkillCodes: params.options.includeSkillCodes,
+      includeVerificationActivities: params.options.includeVerificationActivities,
+      showBloomReference: false,
+      showStrategiesLegend: false,
+      showCalendarDates: false,
+      showReferences: false,
+    },
   });
 
   const weeks = mapGeneratedWeeks(fullWeeks, params.options);
-  const aulas = buildLessonRows(lessonItems, weeks, params.options.includeSkillCodes);
+  const aulas = buildLessonRows(
+    lessonItems,
+    weeks,
+    params.options.includeSkillCodes,
+    params.selectedSegment,
+    params.planSubject,
+    params.options.highlightPrioritySkills !== false
+  );
   return { weeks, aulas };
 }
 

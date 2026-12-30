@@ -35,6 +35,35 @@ export interface WeeklyAllocation {
   projectDescription?: string;
 }
 
+export type PriorityExam = 'SARESP' | 'Provão Paulista';
+
+export interface WeekPrioritySummary {
+  exam: PriorityExam;
+  codes: string[];
+  focusNotes: string[];
+  lessonCount: number;
+}
+
+export interface PlanDisplayOptions {
+  highlightPrioritySkills: boolean;
+  includeSkillCodes: boolean;
+  includeVerificationActivities: boolean;
+  showBloomReference: boolean;
+  showStrategiesLegend: boolean;
+  showCalendarDates: boolean;
+  showReferences: boolean;
+}
+
+export const DEFAULT_PLAN_DISPLAY_OPTIONS: PlanDisplayOptions = {
+  highlightPrioritySkills: true,
+  includeSkillCodes: true,
+  includeVerificationActivities: true,
+  showBloomReference: true,
+  showStrategiesLegend: true,
+  showCalendarDates: true,
+  showReferences: true,
+};
+
 export interface WeekPlan {
   semana: number;
   periodo: string;
@@ -49,6 +78,7 @@ export interface WeekPlan {
   isProjectWeek?: boolean;
   projectTitle?: string;
   projectDescription?: string;
+  prioritySummary?: WeekPrioritySummary | null;
 }
 
 export interface MarginSettings {
@@ -57,4 +87,3 @@ export interface MarginSettings {
   left: number;
   right: number;
 }
-

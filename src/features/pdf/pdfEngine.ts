@@ -1,6 +1,7 @@
 import { PDFDocument, PDFFont, StandardFonts, rgb } from 'pdf-lib';
 import { LOGO_SP_BASE64 } from '../../data/logoSp';
-import { AcademicYear, MarginSettings, PlanFormat, WeekPlan } from '../../types';
+import { AcademicYear, MarginSettings, PlanDisplayOptions, PlanFormat, WeekPlan } from '../../types';
+import { getPriorityExamForSegment, stripSkillCodesFromText } from '../curriculum/prioritySkills';
 import {
   detectScalarFieldFromLabel,
   resolveScalarTagAlias,
@@ -310,6 +311,7 @@ export async function generateLessonPlanPdfBlob(options: {
   academicYear?: AcademicYear;
   format: PlanFormat;
   margins: MarginSettings;
+  displayOptions?: PlanDisplayOptions;
 }): Promise<PdfGenerationResult> {
   const pdfDoc = await PDFDocument.create();
   const year = options.academicYear || '2027';
@@ -454,6 +456,75 @@ export async function generateLessonPlanPdfBlob(options: {
 
   cursorY -= 12;
 
+  const opts = options.displayOptions;
+  const highlightPriority = opts ? opts.highlightPrioritySkills !== false : true;
+  const includeSkillCodes = opts ? opts.includeSkillCodes !== false : true;
+  const examName = getPriorityExamForSegment(options.segmento);
+  const weeks = options.semanas || [];
+
+  if (highlightPriority) {
+    const pCodes = new Set<string>();
+    const pNotes = new Set<string>();
+    let pWeeks = 0;
+    weeks.forEach((w) => {
+      if (w.prioritySummary && w.prioritySummary.lessonCount > 0) {
+        pWeeks++;
+        w.prioritySummary.codes.forEach((c) => pCodes.add(c));
+        w.prioritySummary.focusNotes.forEach((n) => pNotes.add(n));
+      }
+    });
+
+    if (pWeeks > 0) {
+      const summaryParts: string[] = [
+        `Presente(s) em ${pWeeks} semana(s) do bimestre.`,
+      ];
+      if (includeSkillCodes && pCodes.size > 0) {
+        summaryParts.push(`Códigos: ${Array.from(pCodes).join(', ')}`);
+      }
+      if (pNotes.size > 0) {
+        summaryParts.push(Array.from(pNotes).slice(0, 3).join(' | '));
+      }
+      const bannerTitle =
+        examName === 'Provão Paulista'
+          ? 'HABILIDADES PRIORITÁRIAS - PROVÃO PAULISTA / ENEM'
+          : 'HABILIDADES PRIORITÁRIAS - SARESP (ANOS FINAIS)';
+      const bodyLines = wrapPdfText(summaryParts.join('  '), fontRegular, 8, contentWidth - 16).slice(0, 3);
+      const bannerH = 18 + bodyLines.length * 10.5 + 6;
+      const amberBg = rgb(0.996, 0.953, 0.78); // #FEF3C7
+      const amberBorder = rgb(0.851, 0.467, 0.024); // #D97706
+      const amberText = rgb(0.471, 0.208, 0.059); // #78350F
+
+      page.drawRectangle({
+        x: mLeft,
+        y: cursorY - bannerH,
+        width: contentWidth,
+        height: bannerH,
+        color: amberBg,
+        borderColor: amberBorder,
+        borderWidth: 0.9,
+      });
+      page.drawText(sanitizeForPdfWinAnsi(bannerTitle), {
+        x: mLeft + 8,
+        y: cursorY - 12,
+        size: 8.5,
+        font: fontBold,
+        color: amberText,
+      });
+      let by = cursorY - 24;
+      bodyLines.forEach((ln) => {
+        page.drawText(ln, {
+          x: mLeft + 8,
+          y: by,
+          size: 8,
+          font: fontRegular,
+          color: inkDark,
+        });
+        by -= 10.5;
+      });
+      cursorY -= bannerH + 10;
+    }
+  }
+
   // Weekly Schedule Table
   const columns = [
     { label: 'Semana / Período', pct: 0.13 },
@@ -506,17 +577,32 @@ export async function generateLessonPlanPdfBlob(options: {
   const cellPadX = 5;
   const cellPadY = 5;
 
-  const weeks = options.semanas || [];
   weeks.forEach((week, rowIdx) => {
     const weekLabel = week.periodo
       ? `Semana ${week.semana || rowIdx + 1}\n${week.periodo}`
       : `Semana ${week.semana || rowIdx + 1}`;
+    let aePlain = stripHtmlToPlainText(week.ae || '-');
+    let bloomPlain = stripHtmlToPlainText(week.acoes_bloom || '-');
+    if (!highlightPriority) {
+      aePlain = aePlain.replace(/★?\s*Prioritária\s+(?:SARESP|Provão Paulista)\s*/gi, '').trim();
+    } else if (
+      week.prioritySummary &&
+      week.prioritySummary.lessonCount > 0 &&
+      !/priorit[aá]ria\s+(?:saresp|prov[aã]o\s+paulista)/i.test(aePlain)
+    ) {
+      aePlain = `[PRIORITÁRIA ${week.prioritySummary.exam.toUpperCase()}]\n${aePlain}`;
+    }
+    if (!includeSkillCodes) {
+      aePlain = stripSkillCodesFromText(aePlain);
+      bloomPlain = stripSkillCodesFromText(bloomPlain);
+    }
+
     const rawCells = [
       stripHtmlToPlainText(weekLabel),
       stripHtmlToPlainText(week.aulas_escopo || '-'),
       stripHtmlToPlainText(week.conteudos || '-'),
-      stripHtmlToPlainText(week.ae || '-'),
-      stripHtmlToPlainText(week.acoes_bloom || '-'),
+      aePlain,
+      bloomPlain,
       stripHtmlToPlainText(
         [week.estrategia, week.estrategia_verificacao, week.avaliacao].filter(Boolean).join('\n') || '-'
       ),

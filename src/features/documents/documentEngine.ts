@@ -1,4 +1,4 @@
-import { AcademicYear, MarginSettings, PlanFormat, WeekPlan } from '../../types';
+import { AcademicYear, MarginSettings, PlanDisplayOptions, PlanFormat, WeekPlan } from '../../types';
 import { buildAvaEfapeDocumentHTML } from '../../data/subjectMappings';
 import { buildDocumentHTML, sanitizeHtmlForExport } from '../../lib/documentGenerator';
 import { PlanningToDocumentAdapter } from './adapter/PlanningToDocumentAdapter';
@@ -19,6 +19,7 @@ export interface DocumentModelData {
   format: PlanFormat;
   margins: MarginSettings;
   academicYear?: AcademicYear;
+  displayOptions?: PlanDisplayOptions;
 }
 
 export interface IDocumentRenderer {
@@ -41,7 +42,8 @@ export class HtmlDocumentRenderer implements IDocumentRenderer {
         model.semanas,
         model.trabalhosDate || '',
         model.avaliacoesDate || '',
-        year
+        year,
+        model.displayOptions
       );
     }
 
@@ -55,7 +57,8 @@ export class HtmlDocumentRenderer implements IDocumentRenderer {
       model.semanas,
       model.trabalhosDate,
       model.avaliacoesDate,
-      year
+      year,
+      model.displayOptions
     );
   }
 

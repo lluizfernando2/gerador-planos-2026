@@ -1641,6 +1641,21 @@ export function TemplateFillerWorkspace({
                   <label className="flex items-center gap-3 text-[var(--ink-secondary)] cursor-pointer select-none">
                     <input
                       type="checkbox"
+                      checked={fillPrefs.highlightPrioritySkills}
+                      onChange={(e) =>
+                        setFillPrefs((prev) => ({
+                          ...prev,
+                          highlightPrioritySkills: e.target.checked,
+                        }))
+                      }
+                      className="w-5 h-5 rounded border-[var(--border-strong)] cursor-pointer shrink-0"
+                    />
+                    <span>Destacar habilidades prioritárias (SARESP / Provão Paulista)</span>
+                  </label>
+
+                  <label className="flex items-center gap-3 text-[var(--ink-secondary)] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
                       checked={fillPrefs.includeSkillCodes}
                       onChange={(e) =>
                         setFillPrefs((prev) => ({ ...prev, includeSkillCodes: e.target.checked }))
