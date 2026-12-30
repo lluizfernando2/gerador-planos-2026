@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Check, AlertCircle, Loader2 } from 'lucide-react';
+import { Check, AlertCircle, AlertTriangle, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { AcademicYear, CurriculumItem, MarginSettings, PlanFormat, WeekPlan } from './types';
 import GuidedTour from './components/GuidedTour';
@@ -15,9 +15,7 @@ import {
   getAvailableGradesForOfficialSubject,
   getCombinedCurriculumDataByYear,
   getOfficialCurriculumData,
-  getImportedCurriculumData,
   hasOfficial2027SubjectData,
-  parseExcelCurriculumWorkbook,
 } from './features/curriculum/curriculumMappers';
 import {
   generateBimesterPlan,
@@ -90,6 +88,9 @@ const CALENDAR_SUMMARY: Record<
   ],
 };
 
+const EMPTY_UPLOADED_DB: Record<string, any[][]> = {};
+const DATA_SOURCE = 'oficial' as const;
+
 export default function App() {
   const [academicYear, setAcademicYearState] = useState<AcademicYear>(() => {
     try {
@@ -104,11 +105,18 @@ export default function App() {
     [academicYear]
   );
 
-  // Navegação principal (3 abas claras) — sem modal bloqueando a abertura!
+  // Navegação principal (2 abas claras) — sem modal bloqueando a abertura!
   const [activeTab, setActiveTab] = useState<MainTabId>('plan-generator');
+  const [customTemplateFormat, setCustomTemplateFormat] = useState<'word' | 'excel' | 'pdf'>('word');
   const [showCalendarDetails, setShowCalendarDetails] = useState<boolean>(false);
   const [showWelcomePixModal, setShowWelcomePixModal] = useState<boolean>(false);
+  const [pixFromDownload, setPixFromDownload] = useState<boolean>(false);
   const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
+
+  const handleOpenSupportAfterDownload = useCallback(() => {
+    setPixFromDownload(true);
+    setShowWelcomePixModal(true);
+  }, []);
 
   // Estados do gerador de planos
   const [schoolName, setSchoolName] = useState('');
@@ -118,9 +126,8 @@ export default function App() {
   );
   const [subjectCategory, setSubjectCategory] = useState<'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO'>('FGB');
 
-  const [dataSource, setDataSource] = useState<'oficial' | 'upload'>('oficial');
-  const [uploadedDb, setUploadedDb] = useState<Record<string, any[][]>>({});
-  const [uploadedFileName, setUploadedFileName] = useState('');
+  const dataSource = DATA_SOURCE;
+  const uploadedDb = EMPTY_UPLOADED_DB;
 
   const [planSubject, setPlanSubject] = useState('Língua Portuguesa');
   const [planGrade, setPlanGrade] = useState('6º Ano');
@@ -301,7 +308,6 @@ export default function App() {
       didMountFiltersRef.current = true;
       return;
     }
-    if (dataSource !== 'oficial') return;
 
     setSubjectCategory('FGB');
     setPlanSubject('Língua Portuguesa');
@@ -310,26 +316,10 @@ export default function App() {
     if (!planBimester) {
       setPlanBimester('1º Bimestre');
     }
-  }, [dataSource, selectedSegment]);
+  }, [selectedSegment]);
 
   useEffect(() => {
-    if (dataSource === 'upload' && planSubject && uploadedDb[planSubject]) {
-      const sheetRows = uploadedDb[planSubject];
-      const uniqueGrades = Array.from(new Set(sheetRows.slice(1).map((r) => String(r[0] || '').trim()))).filter(
-        Boolean
-      );
-      if (uniqueGrades.length > 0) {
-        if (!uniqueGrades.includes(planGrade)) {
-          setPlanGrade(uniqueGrades[0]);
-        }
-      } else {
-        setPlanGrade('');
-      }
-    }
-  }, [planSubject, dataSource, uploadedDb, planGrade]);
-
-  useEffect(() => {
-    if (dataSource === 'oficial' && planSubject) {
+    if (planSubject) {
       const relevant = getOfficialCurriculumData(selectedSegment, subjectCategory, academicYear).filter(
         (i) => normalizeFilter(i.disciplina) === normalizeFilter(planSubject)
       );
@@ -347,32 +337,14 @@ export default function App() {
         }
       }
     }
-  }, [planSubject, subjectCategory, selectedSegment, dataSource, academicYear]);
-
-  useEffect(() => {
-    if (dataSource === 'upload' && planSubject && planGrade && uploadedDb[planSubject]) {
-      const sheetRows = uploadedDb[planSubject];
-      const filteredRows = sheetRows.slice(1).filter((r) => String(r[0] || '').trim() === planGrade);
-      const uniqueBims = Array.from(new Set(filteredRows.map((r) => String(r[1] || '').trim()))).filter(Boolean);
-      if (uniqueBims.length > 0) {
-        if (!uniqueBims.includes(planBimester)) {
-          setPlanBimester(uniqueBims[0]);
-        }
-      } else {
-        setPlanBimester('4º Bimestre');
-      }
-    }
-  }, [planGrade, planSubject, dataSource, uploadedDb, planBimester]);
+  }, [planSubject, subjectCategory, selectedSegment, academicYear]);
 
   const getAvailableLessons = useCallback((): CurriculumItem[] => {
     if (!planSubject || !planGrade || !planBimester) {
       return [];
     }
 
-    const source =
-      dataSource === 'oficial'
-        ? getOfficialCurriculumData(selectedSegment, subjectCategory, academicYear)
-        : getImportedCurriculumData(planSubject, uploadedDb);
+    const source = getOfficialCurriculumData(selectedSegment, subjectCategory, academicYear);
 
     return source.filter(
       (item) =>
@@ -380,15 +352,14 @@ export default function App() {
         normalizeFilter(item.ano) === normalizeFilter(planGrade) &&
         normalizeBimester(item.bimestre) === normalizeBimester(planBimester)
     );
-  }, [planSubject, planGrade, planBimester, dataSource, selectedSegment, subjectCategory, uploadedDb, academicYear]);
+  }, [planSubject, planGrade, planBimester, selectedSegment, subjectCategory, academicYear]);
 
   const isMissing2027Subject =
-    dataSource === 'oficial' &&
     academicYear === '2027' &&
     !hasOfficial2027SubjectData(selectedSegment, subjectCategory, planSubject);
 
   const availableGrades2027 =
-    dataSource === 'oficial' && academicYear === '2027' && !isMissing2027Subject
+    academicYear === '2027' && !isMissing2027Subject
       ? getAvailableGradesForOfficialSubject(selectedSegment, subjectCategory, planSubject, '2027')
       : [];
 
@@ -404,14 +375,13 @@ export default function App() {
     setSelectedPlanLessons(() => {
       const next = new Set<string>();
       available.forEach((l) => {
-        const key = dataSource === 'oficial' ? `oficial|${l.id}` : `upload|${planSubject}|${l.rowIdx}`;
-        next.add(key);
+        next.add(`oficial|${l.id}`);
       });
       return next;
     });
 
     setWeeklyCustomAllocations(createEmptyWeeklyAllocations);
-  }, [getAvailableLessons, dataSource, planSubject, items]);
+  }, [getAvailableLessons, planSubject, items]);
 
   const togglePlanLesson = (key: string) => {
     setSelectedPlanLessons((prev) => {
@@ -442,8 +412,7 @@ export default function App() {
     setSelectedPlanLessons((prev) => {
       const next = new Set(prev);
       lessons.forEach((l) => {
-        const key = dataSource === 'oficial' ? `oficial|${l.id}` : `upload|${planSubject}|${l.rowIdx}`;
-        next.add(key);
+        next.add(`oficial|${l.id}`);
       });
       return next;
     });
@@ -453,13 +422,12 @@ export default function App() {
     setSelectedPlanLessons((prev) => {
       const next = new Set(prev);
       lessons.forEach((l) => {
-        const key = dataSource === 'oficial' ? `oficial|${l.id}` : `upload|${planSubject}|${l.rowIdx}`;
-        next.delete(key);
+        next.delete(`oficial|${l.id}`);
       });
       setWeeklyCustomAllocations((cPrev) => {
         const updated = { ...cPrev };
         lessons.forEach((l) => {
-          const key = dataSource === 'oficial' ? `oficial|${l.id}` : `upload|${planSubject}|${l.rowIdx}`;
+          const key = `oficial|${l.id}`;
           Object.keys(updated).forEach((rawIdx) => {
             const w = Number(rawIdx);
             if (updated[w]?.lessonKeys?.includes(key)) {
@@ -474,48 +442,6 @@ export default function App() {
       });
       return next;
     });
-  };
-
-  const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadedFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      try {
-        const buffer = evt?.target?.result as ArrayBuffer;
-        const db = parseExcelCurriculumWorkbook(buffer, file.size);
-
-        setUploadedDb(db);
-        setDataSource('upload');
-
-        const sheets = Object.keys(db);
-        if (sheets.length > 0) {
-          setPlanSubject(sheets[0]);
-          const sheetRows = db[sheets[0]];
-          const uniqueGrades = Array.from(new Set(sheetRows.slice(1).map((r) => String(r[0] || '').trim()))).filter(
-            Boolean
-          );
-          if (uniqueGrades.length > 0) {
-            setPlanGrade(uniqueGrades[0]);
-            const filteredRows = sheetRows.slice(1).filter((r) => String(r[0] || '').trim() === uniqueGrades[0]);
-            const uniqueBims = Array.from(new Set(filteredRows.map((r) => String(r[1] || '').trim()))).filter(Boolean);
-            const b4 = uniqueBims.find((b) => b.includes('4') || b.toLowerCase().includes('quarto'));
-            setPlanBimester(b4 || uniqueBims[0] || '4º Bimestre');
-          } else {
-            setPlanGrade('');
-            setPlanBimester('4º Bimestre');
-          }
-        }
-        showToast('Planilha de escopo carregada com sucesso.');
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Erro ao ler o arquivo Excel.';
-        showToast(message, true);
-      }
-    };
-    reader.readAsArrayBuffer(file);
-    e.target.value = '';
   };
 
   const handleGeneratePlan = () => {
@@ -596,6 +522,7 @@ export default function App() {
     const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
     triggerFileDownload(blob, `Plano_Ensino_${academicYear}_${planFormat}.html`);
     showToast('Arquivo HTML baixado.');
+    handleOpenSupportAfterDownload();
   };
 
   const handleDownloadDoc = async () => {
@@ -625,6 +552,7 @@ export default function App() {
     } else {
       showToast('Arquivo compatível com Word (.doc) baixado.');
     }
+    handleOpenSupportAfterDownload();
   };
 
   const handleDownloadPdf = async () => {
@@ -649,6 +577,7 @@ export default function App() {
         margins: marginSettings,
       });
       showToast(`Arquivo PDF baixado com sucesso (${pages} página(s)).`);
+      handleOpenSupportAfterDownload();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erro ao gerar o PDF.';
       showToast(msg, true);
@@ -729,77 +658,141 @@ export default function App() {
           setActiveTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onShowPixModal={() => setShowWelcomePixModal(true)}
+        onShowPixModal={() => {
+          setPixFromDownload(false);
+          setShowWelcomePixModal(true);
+        }}
         onShowUpdateModal={() => setShowUpdateModal(true)}
         selectedBimester={planBimester}
         weeksCount={weeksCount}
         academicYear={academicYear}
       >
-        {activeTab === 'template-filler' ? (
-          <TemplateFillerWorkspace
-            academicYear={academicYear}
-            setAcademicYear={handleChangeAcademicYear}
-            selectedSegment={selectedSegment}
-            setSelectedSegment={setSelectedSegment}
-            subjectCategory={subjectCategory}
-            setSubjectCategory={setSubjectCategory}
-            dataSource={dataSource}
-            setDataSource={setDataSource}
-            uploadedDb={uploadedDb}
-            uploadedFileName={uploadedFileName}
-            onExcelUpload={handleExcelUpload}
-            planSubject={planSubject}
-            setPlanSubject={setPlanSubject}
-            planGrade={planGrade}
-            setPlanGrade={setPlanGrade}
-            planBimester={planBimester}
-            setPlanBimester={setPlanBimester}
-            schoolName={schoolName}
-            setSchoolName={setSchoolName}
-            docenteName={docenteName}
-            setDocenteName={setDocenteName}
-            sarespDate={sarespDate}
-            setSarespDate={setSarespDate}
-            trabalhosDate={trabalhosDate}
-            setTrabalhosDate={setTrabalhosDate}
-            avaliacoesDate={avaliacoesDate}
-            setAvaliacoesDate={setAvaliacoesDate}
-            items={items}
-            availableLessons={availableLessons}
-            selectedPlanLessons={selectedPlanLessons}
-            orderedSelectedLessons={orderedSelectedLessons}
-            onSelectAll={selectAllPlanLessons}
-            onDeselectAll={deselectAllPlanLessons}
-            onToggleLesson={togglePlanLesson}
-            onOpenPdfFile={(file) => {
-              setPendingPdfFile(file);
-              setActiveTab('pdf-editor');
-            }}
-            onNotify={showToast}
-          />
-        ) : activeTab === 'pdf-editor' ? (
-          <PdfEditorWorkspace
-            academicYear={academicYear}
-            selectedSegment={selectedSegment}
-            subjectCategory={subjectCategory}
-            dataSource={dataSource}
-            uploadedDb={uploadedDb}
-            planSubject={planSubject}
-            planGrade={planGrade}
-            planBimester={planBimester}
-            schoolName={schoolName}
-            docenteName={docenteName}
-            trabalhosDate={trabalhosDate}
-            avaliacoesDate={avaliacoesDate}
-            sarespDate={sarespDate}
-            items={items}
-            availableLessons={availableLessons}
-            orderedSelectedLessons={orderedSelectedLessons}
-            marginSettings={marginSettings}
-            pendingPdfFile={pendingPdfFile}
-            onConsumePendingPdfFile={() => setPendingPdfFile(null)}
-            onNotify={showToast}
-          />
+        {activeTab === 'custom-template' ? (
+          <div className="space-y-6">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div className="space-y-1.5">
+                <h1 className="ui-page-title">Editar Template personalizado</h1>
+                <p className="ui-body max-w-[65ch]">
+                  Escolha o formato do modelo usado pela sua escola para enviar seu arquivo, visualizar a prévia original, preencher os campos clicando diretamente na folha e baixar uma cópia preenchida.
+                </p>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Formato do template personalizado"
+                className="ui-seg flex-col sm:flex-row w-full sm:w-auto shrink-0"
+              >
+                <button
+                  type="button"
+                  aria-pressed={customTemplateFormat === 'word'}
+                  onClick={() => setCustomTemplateFormat('word')}
+                  className="inline-flex items-center justify-center gap-2 sm:whitespace-nowrap px-4"
+                >
+                  <FileText className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>Word (.docx)</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={customTemplateFormat === 'excel'}
+                  onClick={() => setCustomTemplateFormat('excel')}
+                  className="inline-flex items-center justify-center gap-2 sm:whitespace-nowrap px-4"
+                >
+                  <FileSpreadsheet className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={customTemplateFormat === 'pdf'}
+                  onClick={() => setCustomTemplateFormat('pdf')}
+                  className="inline-flex items-center justify-center gap-2 sm:whitespace-nowrap px-4"
+                >
+                  <FileText className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>PDF (.pdf)</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="ui-notice p-4 flex items-start gap-3" role="note">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[var(--warn-ink)]" aria-hidden="true" />
+              <div className="text-[15px] leading-snug text-[var(--warn-strong)]">
+                <span className="inline-flex items-center px-2 py-0.5 mr-2 rounded bg-[var(--warn-border)] text-[#1F2937] text-[13px] font-bold tracking-wide uppercase">
+                  Beta
+                </span>
+                <span>
+                  Recurso em fase beta: a detecção automática e o preenchimento de templates personalizados podem apresentar erros de formatação ou de campos. Revise o documento gerado antes de entregar.
+                </span>
+              </div>
+            </div>
+
+            {customTemplateFormat === 'pdf' ? (
+              <PdfEditorWorkspace
+                academicYear={academicYear}
+                selectedSegment={selectedSegment}
+                subjectCategory={subjectCategory}
+                dataSource={dataSource}
+                uploadedDb={uploadedDb}
+                planSubject={planSubject}
+                planGrade={planGrade}
+                planBimester={planBimester}
+                schoolName={schoolName}
+                docenteName={docenteName}
+                trabalhosDate={trabalhosDate}
+                avaliacoesDate={avaliacoesDate}
+                sarespDate={sarespDate}
+                items={items}
+                availableLessons={availableLessons}
+                orderedSelectedLessons={orderedSelectedLessons}
+                marginSettings={marginSettings}
+                pendingPdfFile={pendingPdfFile}
+                onConsumePendingPdfFile={() => setPendingPdfFile(null)}
+                embeddedInUnifiedMenu
+                onAfterDownload={handleOpenSupportAfterDownload}
+                onNotify={showToast}
+              />
+            ) : (
+              <TemplateFillerWorkspace
+                academicYear={academicYear}
+                setAcademicYear={handleChangeAcademicYear}
+                selectedSegment={selectedSegment}
+                setSelectedSegment={setSelectedSegment}
+                subjectCategory={subjectCategory}
+                setSubjectCategory={setSubjectCategory}
+                dataSource={dataSource}
+                uploadedDb={uploadedDb}
+                planSubject={planSubject}
+                setPlanSubject={setPlanSubject}
+                planGrade={planGrade}
+                setPlanGrade={setPlanGrade}
+                planBimester={planBimester}
+                setPlanBimester={setPlanBimester}
+                schoolName={schoolName}
+                setSchoolName={setSchoolName}
+                docenteName={docenteName}
+                setDocenteName={setDocenteName}
+                sarespDate={sarespDate}
+                setSarespDate={setSarespDate}
+                trabalhosDate={trabalhosDate}
+                setTrabalhosDate={setTrabalhosDate}
+                avaliacoesDate={avaliacoesDate}
+                setAvaliacoesDate={setAvaliacoesDate}
+                items={items}
+                availableLessons={availableLessons}
+                selectedPlanLessons={selectedPlanLessons}
+                orderedSelectedLessons={orderedSelectedLessons}
+                onSelectAll={selectAllPlanLessons}
+                onDeselectAll={deselectAllPlanLessons}
+                onToggleLesson={togglePlanLesson}
+                onOpenPdfFile={(file) => {
+                  setPendingPdfFile(file);
+                  setCustomTemplateFormat('pdf');
+                }}
+                preferredFormat={customTemplateFormat === 'excel' ? 'xlsx' : 'docx'}
+                embeddedInUnifiedMenu
+                onAfterDownload={handleOpenSupportAfterDownload}
+                onNotify={showToast}
+              />
+            )}
+          </div>
         ) : (
           <div className="space-y-6">
             <div className="space-y-1.5">
@@ -821,11 +814,6 @@ export default function App() {
                   setSelectedSegment={setSelectedSegment}
                   subjectCategory={subjectCategory}
                   setSubjectCategory={setSubjectCategory}
-                  dataSource={dataSource}
-                  setDataSource={setDataSource}
-                  uploadedDb={uploadedDb}
-                  uploadedFileName={uploadedFileName}
-                  onExcelUpload={handleExcelUpload}
                   planSubject={planSubject}
                   setPlanSubject={setPlanSubject}
                   planGrade={planGrade}
@@ -873,7 +861,6 @@ export default function App() {
                   onToggleLesson={togglePlanLesson}
                   onGeneratePlan={handleGeneratePlan}
                   onSwitchTo2026={() => handleChangeAcademicYear('2026')}
-                  onSwitchToUpload={() => setDataSource('upload')}
                 />
               </div>
 
@@ -918,7 +905,7 @@ export default function App() {
                           {planSubject} ainda não está disponível na base 2027
                         </h2>
                         <p className="ui-body max-w-[65ch]">
-                          O material oficial desta disciplina ainda será integrado. Enquanto isso, você pode montar o plano usando a base de 2026 ou importar uma planilha própria.
+                          O material oficial desta disciplina ainda será integrado. Enquanto isso, você pode montar o plano usando a base de 2026.
                         </p>
                         <div className="flex flex-wrap items-center gap-3 pt-1">
                           <button
@@ -927,13 +914,6 @@ export default function App() {
                             className="ui-btn ui-btn-primary"
                           >
                             Usar base de 2026
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDataSource('upload')}
-                            className="ui-btn ui-btn-secondary"
-                          >
-                            Importar planilha
                           </button>
                         </div>
                       </div>
@@ -1078,7 +1058,14 @@ export default function App() {
           onNavigateToTab={(tab) => setActiveTab(tab)}
         />
 
-        <WelcomePixModal isOpen={showWelcomePixModal} onClose={() => setShowWelcomePixModal(false)} />
+        <WelcomePixModal
+          isOpen={showWelcomePixModal}
+          downloadCompleted={pixFromDownload}
+          onClose={() => {
+            setShowWelcomePixModal(false);
+            setPixFromDownload(false);
+          }}
+        />
       </AppLayout>
     </MotionConfig>
   );

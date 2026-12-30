@@ -27,7 +27,6 @@ import {
   createCustomPdfBlob,
   CustomPdfDraft,
   CustomPdfSection,
-  generateStarterPdfTemplate,
   InspectedPdfModel,
   inspectExistingPdf,
   PdfLogoOverlay,
@@ -63,6 +62,8 @@ export interface PdfEditorWorkspaceProps {
   marginSettings: MarginSettings;
   pendingPdfFile?: File | null;
   onConsumePendingPdfFile?: () => void;
+  embeddedInUnifiedMenu?: boolean;
+  onAfterDownload?: () => void;
   onNotify: (message: string, isError?: boolean) => void;
 }
 
@@ -103,6 +104,8 @@ export function PdfEditorWorkspace({
   marginSettings,
   pendingPdfFile,
   onConsumePendingPdfFile,
+  embeddedInUnifiedMenu = false,
+  onAfterDownload,
   onNotify,
 }: PdfEditorWorkspaceProps) {
   const [mode, setMode] = useState<PdfMode>('create');
@@ -221,6 +224,7 @@ export function PdfEditorWorkspace({
       });
       triggerFileDownload(result.blob, result.fileName);
       onNotify(`PDF criado e baixado (${result.pageCount} página(s)).`);
+      onAfterDownload?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erro ao criar o arquivo PDF.';
       onNotify(msg, true);
@@ -346,19 +350,6 @@ export function PdfEditorWorkspace({
       await openPdfArrayBuffer(buf, file.name);
     } catch {
       setPdfError('Não foi possível ler o arquivo PDF selecionado.');
-    }
-  };
-
-  const handleLoadStarterPdf = async () => {
-    setIsLoadingPdf(true);
-    try {
-      const blob = await generateStarterPdfTemplate(academicYear);
-      const buf = await blob.arrayBuffer();
-      await openPdfArrayBuffer(buf, `Modelo_Plano_Ensino_${academicYear}.pdf`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro ao gerar modelo PDF.';
-      onNotify(msg, true);
-      setIsLoadingPdf(false);
     }
   };
 
@@ -576,6 +567,7 @@ export function PdfEditorWorkspace({
       });
       triggerFileDownload(result.blob, result.fileName);
       onNotify(`PDF editado baixado com sucesso (${result.pageCount} página(s)).`);
+      onAfterDownload?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erro ao salvar as alterações no PDF.';
       onNotify(msg, true);
@@ -617,12 +609,21 @@ export function PdfEditorWorkspace({
 
       {/* Cabeçalho + seletor grande Criar vs Editar PDF */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="ui-page-title">Criar e editar arquivos PDF</h1>
-          <p className="ui-body max-w-[65ch]">
-            Monte um documento PDF novo com o conteúdo do plano de ensino ou abra um PDF do seu computador para preencher campos, escrever e corrigir textos.
-          </p>
-        </div>
+        {embeddedInUnifiedMenu ? (
+          <div className="space-y-1">
+            <h2 className="ui-panel-title">Criar e editar arquivos PDF</h2>
+            <p className="text-[15px] text-[var(--ink-secondary)] max-w-[65ch]">
+              Monte um documento PDF novo com o conteúdo do plano de ensino ou abra um PDF do seu computador para preencher campos, escrever e corrigir textos.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <h1 className="ui-page-title">Criar e editar arquivos PDF</h1>
+            <p className="ui-body max-w-[65ch]">
+              Monte um documento PDF novo com o conteúdo do plano de ensino ou abra um PDF do seu computador para preencher campos, escrever e corrigir textos.
+            </p>
+          </div>
+        )}
 
         <div
           role="group"
@@ -979,14 +980,6 @@ export function PdfEditorWorkspace({
                     >
                       <FileUp className="w-5 h-5" />
                       <span>Escolher arquivo PDF (.pdf)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleLoadStarterPdf}
-                      className="ui-btn ui-btn-secondary min-h-[52px] px-5"
-                    >
-                      <FileText className="w-5 h-5 text-[var(--pdf)]" />
-                      <span>Testar com modelo PDF editável</span>
                     </button>
                   </div>
                 </div>

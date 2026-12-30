@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Plus, Repeat, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, Plus, Repeat, Search, Sparkles, X } from 'lucide-react';
 import {
+  DRAGGABLE_BLOCKS,
   DraggableBlockDef,
   findColumnBlockDef,
   findScalarBlockDef,
@@ -16,7 +17,6 @@ import {
   TemplateScalarKey,
   VisualColumnCellBinding,
   VisualDocxBlock,
-  VisualDocxCell,
   VisualDocxSection,
   VisualDocxTable,
   VisualMappingState,
@@ -45,8 +45,51 @@ export interface TemplatePageViewProps {
     colKey: TemplateColumnKey,
     recommendedRowMode?: PlanPeriodicity
   ) => void;
+  onRemoveScalarTag: (address: string, tagIndex: number) => void;
+  onRemoveTableColumnTag: (tableId: string, colIndex: number, keyIndex: number) => void;
+  onOpenFullInspector?: () => void;
   onClearActiveBlock?: () => void;
 }
+
+interface PopoverAnchorState {
+  target: SelectedTemplateTarget;
+  rect: {
+    top: number;
+    left: number;
+    bottom: number;
+    right: number;
+    width: number;
+    height: number;
+  };
+}
+
+const POPOVER_ID_SUGGESTIONS: { key: TemplateScalarKey; label: string }[] = [
+  { key: 'escola', label: 'Nome da escola' },
+  { key: 'docente', label: 'Professor(a)' },
+  { key: 'disciplina', label: 'Disciplina' },
+  { key: 'serie', label: 'Ano / Série' },
+  { key: 'bimestre', label: 'Bimestre' },
+  { key: 'ano_letivo', label: 'Ano letivo' },
+  { key: 'periodo_letivo', label: 'Período de datas' },
+  { key: 'data_geracao', label: 'Data atual' },
+];
+
+const POPOVER_SUMMARY_SUGGESTIONS: { key: TemplateScalarKey; label: string }[] = [
+  { key: 'resumo_conteudos', label: 'Conteúdos do bimestre' },
+  { key: 'resumo_habilidades', label: 'Habilidades do bimestre' },
+  { key: 'resumo_objetivos', label: 'Objetivos do bimestre' },
+  { key: 'resumo_estrategias', label: 'Estratégias do bimestre' },
+  { key: 'resumo_avaliacoes', label: 'Avaliações do bimestre' },
+  { key: 'data_trabalhos', label: 'Data de trabalhos' },
+  { key: 'data_avaliacoes', label: 'Data de avaliações' },
+  { key: 'data_saresp', label: 'Data SARESP' },
+];
+
+const POPOVER_SEMESTER_SUGGESTIONS: { key: TemplateScalarKey; label: string }[] = [
+  { key: 'semestre', label: 'Semestre' },
+  { key: 'bimestres_incluidos', label: 'Bimestres marcados' },
+  { key: 'resumo_semestral', label: 'Síntese semestral' },
+];
 
 interface DetectedSpot {
   kind: 'scalar' | 'table';
@@ -148,15 +191,21 @@ export function TemplatePageView({
   onSelectTarget,
   onDropScalar,
   onDropTableColumn,
+  onRemoveScalarTag,
+  onRemoveTableColumnTag,
+  onOpenFullInspector,
   onClearActiveBlock,
 }: TemplatePageViewProps) {
   const [displayMode, setDisplayMode] = useState<'data' | 'labels'>('data');
   const [flashedAnchorId, setFlashedAnchorId] = useState<string | null>(null);
   const [showAllSpots, setShowAllSpots] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(820);
+  const [popoverState, setPopoverState] = useState<PopoverAnchorState | null>(null);
+  const [popoverSearch, setPopoverSearch] = useState('');
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const flashTimerRef = useRef<number | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -179,6 +228,67 @@ export function TemplatePageView({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!selectedTarget) {
+      setPopoverState(null);
+      setPopoverSearch('');
+    }
+  }, [selectedTarget]);
+
+  useEffect(() => {
+    if (!popoverState) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPopoverState(null);
+      }
+    };
+    const handleMouseDown = (e: MouseEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      if (!targetEl) return;
+      if (popoverRef.current?.contains(targetEl)) return;
+      if (targetEl.closest('[data-tpl-field="true"]')) return;
+      if (targetEl.closest('[data-tpl-spot-btn="true"]')) return;
+      setPopoverState(null);
+    };
+    const handleReposition = () => {
+      setPopoverState((prev) => {
+        if (!prev) return null;
+        const container = viewportRef.current;
+        if (!container) return prev;
+        const fieldEls = container.querySelectorAll('[data-tpl-addr]');
+        let match: Element | null = null;
+        fieldEls.forEach((el) => {
+          if (!match && el.getAttribute('data-tpl-addr') === prev.target.address) {
+            match = el;
+          }
+        });
+        if (!match) return prev;
+        const r = (match as HTMLElement).getBoundingClientRect();
+        return {
+          target: prev.target,
+          rect: {
+            top: r.top,
+            left: r.left,
+            bottom: r.bottom,
+            right: r.right,
+            width: r.width,
+            height: r.height,
+          },
+        };
+      });
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('scroll', handleReposition, true);
+    window.addEventListener('resize', handleReposition);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('scroll', handleReposition, true);
+      window.removeEventListener('resize', handleReposition);
+    };
+  }, [popoverState]);
 
   const textOverrides = mapping.textOverrides || {};
   const hasOverrideAt = (address: string): boolean =>
@@ -437,16 +547,16 @@ export function TemplatePageView({
 
   const handleJumpToSpot = (spot: DetectedSpot) => {
     const container = viewportRef.current;
+    let targetEl: HTMLElement | null = null;
     if (container) {
       const anchors = container.querySelectorAll('[data-tpl-anchor]');
-      let found: Element | null = null;
       anchors.forEach((el) => {
-        if (!found && el.getAttribute('data-tpl-anchor') === spot.anchorId) {
-          found = el;
+        if (!targetEl && el.getAttribute('data-tpl-anchor') === spot.anchorId) {
+          targetEl = el as HTMLElement;
         }
       });
-      if (found) {
-        (found as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (targetEl) {
+        (targetEl as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }
     if (flashTimerRef.current !== null) {
@@ -457,9 +567,42 @@ export function TemplatePageView({
       setFlashedAnchorId(null);
     }, 1600);
     onSelectTarget(spot.target);
+    window.setTimeout(() => {
+      const freshContainer = viewportRef.current;
+      let match: HTMLElement | null = null;
+      if (freshContainer) {
+        freshContainer.querySelectorAll('[data-tpl-addr]').forEach((el) => {
+          if (!match && el.getAttribute('data-tpl-addr') === spot.target.address) {
+            match = el as HTMLElement;
+          }
+        });
+      }
+      const elForRect = match || targetEl;
+      if (elForRect) {
+        const r = (elForRect as HTMLElement).getBoundingClientRect();
+        setPopoverSearch('');
+        setPopoverState({
+          target: spot.target,
+          rect: {
+            top: r.top,
+            left: r.left,
+            bottom: r.bottom,
+            right: r.right,
+            width: r.width,
+            height: r.height,
+          },
+        });
+      }
+    }, 180);
   };
 
-  const handleTargetClick = (target: SelectedTemplateTarget) => {
+  const handleTargetClick = (
+    target: SelectedTemplateTarget,
+    e?: React.MouseEvent<HTMLElement>
+  ) => {
+    const rectObj = e
+      ? e.currentTarget.getBoundingClientRect()
+      : null;
     const isSame = selectedTarget?.address === target.address;
     if (activeBlock) {
       if (
@@ -480,9 +623,42 @@ export function TemplatePageView({
       }
       onClearActiveBlock?.();
       onSelectTarget(target);
+      if (rectObj) {
+        setPopoverSearch('');
+        setPopoverState({
+          target,
+          rect: {
+            top: rectObj.top,
+            left: rectObj.left,
+            bottom: rectObj.bottom,
+            right: rectObj.right,
+            width: rectObj.width,
+            height: rectObj.height,
+          },
+        });
+      }
       return;
     }
-    onSelectTarget(isSame ? null : target);
+    if (isSame && popoverState) {
+      setPopoverState(null);
+      onSelectTarget(null);
+      return;
+    }
+    onSelectTarget(target);
+    if (rectObj) {
+      setPopoverSearch('');
+      setPopoverState({
+        target,
+        rect: {
+          top: rectObj.top,
+          left: rectObj.left,
+          bottom: rectObj.bottom,
+          right: rectObj.right,
+          width: rectObj.width,
+          height: rectObj.height,
+        },
+      });
+    }
   };
 
   const renderScalarContent = (
@@ -633,10 +809,12 @@ export function TemplatePageView({
                               <td
                                 key={`${cell.address}-dr-${rOffset}`}
                                 colSpan={cell.colSpan > 1 ? cell.colSpan : undefined}
-                                onClick={() => handleTargetClick(cellTarget)}
+                                data-tpl-field="true"
+                                data-tpl-addr={cell.address}
+                                onClick={(e) => handleTargetClick(cellTarget, e)}
                                 className={`border border-slate-400 px-2 py-1.5 align-top whitespace-pre-line break-words cursor-pointer transition-colors ${
                                   isSelected
-                                    ? 'ring-2 ring-inset ring-[#1D4ED8] bg-blue-50'
+                                    ? 'template-field-blink bg-blue-100'
                                     : 'hover:bg-emerald-100/70'
                                 } ${
                                   cell.align === 'center'
@@ -690,10 +868,12 @@ export function TemplatePageView({
                         <td
                           key={cell.address}
                           colSpan={cell.colSpan > 1 ? cell.colSpan : undefined}
-                          onClick={() => handleTargetClick(cellTarget)}
+                          data-tpl-field="true"
+                          data-tpl-addr={cell.address}
+                          onClick={(e) => handleTargetClick(cellTarget, e)}
                           className={`group relative border border-emerald-400 px-2 py-2 align-top cursor-pointer transition-colors ${
                             isSelected
-                              ? 'ring-2 ring-inset ring-[#1D4ED8] bg-blue-50'
+                              ? 'template-field-blink bg-blue-100'
                               : 'hover:bg-emerald-100'
                           }`}
                         >
@@ -743,6 +923,8 @@ export function TemplatePageView({
                       <td
                         key={cell.address}
                         data-tpl-anchor={spot?.anchorId}
+                        data-tpl-field="true"
+                        data-tpl-addr={cell.address}
                         colSpan={cell.colSpan > 1 ? cell.colSpan : undefined}
                         rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
                         style={
@@ -750,10 +932,10 @@ export function TemplatePageView({
                             ? { backgroundColor: cell.fillHex }
                             : undefined
                         }
-                        onClick={() => handleTargetClick(cellTarget)}
+                        onClick={(e) => handleTargetClick(cellTarget, e)}
                         className={`group relative border border-slate-400 px-2 py-1.5 align-top break-words cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-blue-50 ring-2 ring-inset ring-[#1D4ED8]'
+                            ? 'template-field-blink bg-blue-100'
                             : isFlashed
                             ? 'bg-amber-100 ring-4 ring-inset ring-[#1D4ED8]'
                             : scalarBinding
@@ -829,7 +1011,9 @@ export function TemplatePageView({
       return (
         <div
           key={block.address}
-          onClick={() => handleTargetClick(pTarget)}
+          data-tpl-field="true"
+          data-tpl-addr={block.address}
+          onClick={(e) => handleTargetClick(pTarget, e)}
           title="Clique para inserir um dado nesta linha"
           className="group min-h-[16px] px-2 py-0.5 rounded border border-transparent hover:border-dashed hover:border-[#1D4ED8] hover:bg-blue-50/50 cursor-pointer transition-colors flex items-center"
         >
@@ -844,13 +1028,15 @@ export function TemplatePageView({
       <div
         key={block.address}
         data-tpl-anchor={spot?.anchorId}
-        onClick={() => handleTargetClick(pTarget)}
+        data-tpl-field="true"
+        data-tpl-addr={block.address}
+        onClick={(e) => handleTargetClick(pTarget, e)}
         style={{ fontSize: '11pt', lineHeight: 1.45 }}
         className={`group relative rounded px-2.5 py-1.5 cursor-pointer transition-colors ${alignClass} ${
           block.isBold ? 'font-bold' : ''
         } ${
           isSelected
-            ? 'bg-blue-50 border-2 border-[#1D4ED8]'
+            ? 'template-field-blink bg-blue-100 border-2 border-[#1D4ED8]'
             : isFlashed
             ? 'bg-amber-100 border-2 border-[#1D4ED8] ring-4 ring-blue-300/70'
             : scalarBinding
@@ -1072,10 +1258,12 @@ export function TemplatePageView({
                                 <td
                                   key={`${cell.address}-d-${dIdx}`}
                                   colSpan={colSpan > 1 ? colSpan : undefined}
-                                  onClick={() => handleTargetClick(cellTarget)}
+                                  data-tpl-field="true"
+                                  data-tpl-addr={cell.address}
+                                  onClick={(e) => handleTargetClick(cellTarget, e)}
                                   className={`border border-slate-400 px-2 py-1.5 align-top whitespace-pre-line break-words cursor-pointer transition-colors ${
                                     isSelected
-                                      ? 'ring-2 ring-inset ring-[#1D4ED8] bg-blue-50'
+                                      ? 'template-field-blink bg-blue-100'
                                       : 'hover:bg-emerald-100/70'
                                   } ${
                                     cell.align === 'center'
@@ -1127,10 +1315,12 @@ export function TemplatePageView({
                             <td
                               key={cell.address}
                               colSpan={colSpan > 1 ? colSpan : undefined}
-                              onClick={() => handleTargetClick(cellTarget)}
+                              data-tpl-field="true"
+                              data-tpl-addr={cell.address}
+                              onClick={(e) => handleTargetClick(cellTarget, e)}
                               className={`group border border-emerald-400 px-2 py-2 align-top cursor-pointer transition-colors ${
                                 isSelected
-                                  ? 'ring-2 ring-inset ring-[#1D4ED8] bg-blue-50'
+                                  ? 'template-field-blink bg-blue-100'
                                   : 'hover:bg-emerald-100'
                               }`}
                             >
@@ -1186,6 +1376,8 @@ export function TemplatePageView({
                       <td
                         key={cell.address}
                         data-tpl-anchor={spot?.anchorId}
+                        data-tpl-field="true"
+                        data-tpl-addr={cell.address}
                         colSpan={colSpan > 1 ? colSpan : undefined}
                         rowSpan={rowSpan > 1 ? rowSpan : undefined}
                         style={
@@ -1193,10 +1385,10 @@ export function TemplatePageView({
                             ? { backgroundColor: cell.fillHex }
                             : undefined
                         }
-                        onClick={() => handleTargetClick(cellTarget)}
+                        onClick={(e) => handleTargetClick(cellTarget, e)}
                         className={`group relative border border-slate-400 px-2 py-1.5 align-top break-words cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-blue-50 ring-2 ring-inset ring-[#1D4ED8]'
+                            ? 'template-field-blink bg-blue-100'
                             : isFlashed
                             ? 'bg-amber-100 ring-4 ring-inset ring-[#1D4ED8]'
                             : scalarBinding
@@ -1339,6 +1531,7 @@ export function TemplatePageView({
                   <button
                     key={spot.anchorId}
                     type="button"
+                    data-tpl-spot-btn="true"
                     onClick={() => handleJumpToSpot(spot)}
                     className={`min-h-[44px] max-w-full inline-flex items-center gap-2.5 px-3 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
                       isSelected
@@ -1387,6 +1580,365 @@ export function TemplatePageView({
       >
         {model.fileType === 'docx' ? renderDocxPage() : renderXlsxPage()}
       </div>
+
+      {/* Menu suspenso de sugestões ancorado fora do container com CSS zoom */}
+      {popoverState && (() => {
+        const popTarget = popoverState.target;
+        const winW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
+        const popW = Math.min(360, Math.max(260, winW - 24));
+        const maxPopH = Math.min(440, Math.max(260, Math.round(winH * 0.65)));
+
+        const idealLeft = popoverState.rect.left + popoverState.rect.width / 2 - popW / 2;
+        const leftPx = Math.max(12, Math.min(winW - popW - 12, Math.round(idealLeft)));
+
+        const spaceBelow = winH - popoverState.rect.bottom - 16;
+        const spaceAbove = popoverState.rect.top - 16;
+        const placeAbove = spaceBelow < 280 && spaceAbove > spaceBelow;
+        const topPx = placeAbove
+          ? Math.max(12, Math.round(popoverState.rect.top - Math.min(maxPopH, spaceAbove) - 8))
+          : Math.max(12, Math.min(winH - 220, Math.round(popoverState.rect.bottom + 8)));
+
+        const scalarBinding = mapping.scalarBindings[popTarget.address];
+        const scalarFields = scalarBinding ? getScalarBindingFields(scalarBinding) : [];
+
+        const tableBinding = popTarget.tableId ? mapping.tableBindings[popTarget.tableId] : undefined;
+        const isRepeatingRow = Boolean(
+          tableBinding &&
+            popTarget.rowIndex !== undefined &&
+            tableBinding.templateRowIndex === popTarget.rowIndex
+        );
+        const colBinding =
+          isRepeatingRow && tableBinding && popTarget.colIndex !== undefined
+            ? tableBinding.columnBindings[popTarget.colIndex]
+            : undefined;
+        const colKeys: TemplateColumnKey[] = colBinding
+          ? colBinding.keys.filter((k) => k !== 'ignore')
+          : [];
+        const isInsideTable =
+          popTarget.tableId !== undefined &&
+          popTarget.rowIndex !== undefined &&
+          popTarget.colIndex !== undefined;
+
+        const rawRowMode: PlanPeriodicity = tableBinding?.rowMode || activePeriodicity;
+        const effectiveRowMode: PlanPeriodicity = rawRowMode === 'bimestral' ? 'semanal' : rawRowMode;
+        const sampleRows = previewContext
+          ? getDatasetForPeriodicity(previewContext, effectiveRowMode)
+          : [];
+        const firstSampleRow = sampleRows[0];
+
+        const q = popoverSearch
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim()
+          .toLowerCase();
+        const matchesQuery = (label: string, preview: string) => {
+          if (!q) return true;
+          const hay = `${label} ${preview}`
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+          return hay.includes(q);
+        };
+
+        const columnSuggestions = isInsideTable
+          ? DRAGGABLE_BLOCKS.filter(
+              (b) => b.kind === 'column' && b.category === effectiveRowMode
+            )
+              .map((b) => {
+                const colKey = b.key as TemplateColumnKey;
+                const previewVal = firstSampleRow
+                  ? resolveColumnCellBindingValue({ keys: [colKey], separator: 'newline' }, firstSampleRow)
+                  : '';
+                return {
+                  key: colKey,
+                  label: b.label,
+                  preview: previewVal ? truncatePreview(previewVal, 48) : 'Repete em cada linha da tabela',
+                };
+              })
+              .filter((item) => matchesQuery(item.label, item.preview))
+          : [];
+
+        const scalarListRaw = [
+          ...POPOVER_ID_SUGGESTIONS,
+          ...(activePeriodicity === 'semestral' ? POPOVER_SEMESTER_SUGGESTIONS : []),
+          ...POPOVER_SUMMARY_SUGGESTIONS,
+        ];
+        const idKeys = new Set(POPOVER_ID_SUGGESTIONS.map((i) => i.key));
+        const filteredIdItems = scalarListRaw
+          .filter((item) => idKeys.has(item.key))
+          .map((item) => {
+            const val = previewContext?.scalars[item.key] || '';
+            return {
+              ...item,
+              preview: val ? truncatePreview(val, 48) : 'Sem prévia disponível',
+            };
+          })
+          .filter((item) => matchesQuery(item.label, item.preview));
+
+        const filteredSummaryItems = scalarListRaw
+          .filter((item) => !idKeys.has(item.key))
+          .map((item) => {
+            const val = previewContext?.scalars[item.key] || '';
+            return {
+              ...item,
+              preview: val ? truncatePreview(val, 48) : 'Sem prévia disponível',
+            };
+          })
+          .filter((item) => matchesQuery(item.label, item.preview));
+
+        return (
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label="Sugestões de preenchimento do campo"
+            style={{
+              position: 'fixed',
+              top: `${topPx}px`,
+              left: `${leftPx}px`,
+              width: `${popW}px`,
+              maxHeight: `${maxPopH}px`,
+              zIndex: 60,
+            }}
+            className="flex flex-col rounded-xl border-2 border-[var(--accent)] bg-[var(--bg-card)] shadow-2xl overflow-hidden text-[var(--ink-primary)]"
+          >
+            {/* Cabeçalho */}
+            <div className="px-4 py-3 bg-[var(--accent-soft)] border-b border-[var(--accent-border)] flex items-start justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <p className="text-[15px] font-bold text-[var(--accent-strong)] leading-snug">
+                  O que entra neste campo?
+                </p>
+                <p className="text-[13px] text-[var(--ink-secondary)] truncate">
+                  {popTarget.locationLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPopoverState(null)}
+                className="min-w-[44px] min-h-[44px] -my-2 -mr-2 inline-flex items-center justify-center rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--ink-primary)] cursor-pointer shrink-0"
+                aria-label="Fechar sugestões"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Chips vinculados + busca */}
+            <div className="px-3.5 py-2.5 border-b border-[var(--border-subtle)] space-y-2 shrink-0 bg-[var(--bg-card)]">
+              {(scalarFields.length > 0 || colKeys.length > 0) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {colKeys.map((ck, idx) => (
+                    <button
+                      key={`col-chip-${ck}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        if (popTarget.tableId && popTarget.colIndex !== undefined) {
+                          onRemoveTableColumnTag(popTarget.tableId, popTarget.colIndex, idx);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-full bg-[var(--success-soft)] border border-[var(--success-border)] text-[13px] font-semibold text-[var(--success-strong)] cursor-pointer hover:opacity-85"
+                      title="Clique para remover"
+                    >
+                      <span>{findColumnBlockDef(ck, effectiveRowMode).label}</span>
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  ))}
+                  {scalarFields.map((sk, idx) => (
+                    <button
+                      key={`sc-chip-${sk}-${idx}`}
+                      type="button"
+                      onClick={() => onRemoveScalarTag(popTarget.address, idx)}
+                      className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[13px] font-semibold text-[var(--accent-strong)] cursor-pointer hover:opacity-85"
+                      title="Clique para remover"
+                    >
+                      <span>{findScalarBlockDef(sk).label}</span>
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="relative">
+                <Search className="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={popoverSearch}
+                  onChange={(e) => setPopoverSearch(e.target.value)}
+                  placeholder="Filtrar sugestão…"
+                  aria-label="Filtrar sugestão"
+                  className="ui-input min-h-[40px] py-1.5 pl-9 pr-3 text-[14px]"
+                />
+              </div>
+            </div>
+
+            {/* Lista rolável de sugestões */}
+            <div className="overflow-y-auto atelier-scroll divide-y divide-[var(--border-subtle)] flex-1">
+              {columnSuggestions.length > 0 && (
+                <div className="py-1.5">
+                  <p className="px-3.5 py-1.5 text-[13px] font-bold uppercase tracking-wide text-[var(--success)]">
+                    Colunas da tabela ({PLAN_PERIODICITY_META[effectiveRowMode].label})
+                  </p>
+                  {columnSuggestions.map((item) => {
+                    const existingIdx = colKeys.indexOf(item.key);
+                    const isChecked = existingIdx >= 0;
+                    return (
+                      <button
+                        key={`pop-col-${item.key}`}
+                        type="button"
+                        onClick={() => {
+                          if (!popTarget.tableId || popTarget.rowIndex === undefined || popTarget.colIndex === undefined) {
+                            return;
+                          }
+                          if (isChecked) {
+                            onRemoveTableColumnTag(popTarget.tableId, popTarget.colIndex, existingIdx);
+                          } else {
+                            onDropTableColumn(
+                              popTarget.tableId,
+                              popTarget.rowIndex,
+                              popTarget.colIndex,
+                              item.key,
+                              effectiveRowMode
+                            );
+                          }
+                        }}
+                        className={`w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                          isChecked
+                            ? 'bg-[var(--success-soft)]'
+                            : 'hover:bg-[var(--bg-inset)]'
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-[14px] font-semibold text-[var(--ink-primary)] truncate">
+                            {item.label}
+                          </span>
+                          <span className="block text-[13px] text-[var(--ink-muted)] truncate">
+                            {item.preview}
+                          </span>
+                        </span>
+                        {isChecked && (
+                          <Check className="w-5 h-5 text-[var(--success)] shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredIdItems.length > 0 && (
+                <div className="py-1.5">
+                  <p className="px-3.5 py-1.5 text-[13px] font-bold uppercase tracking-wide text-[var(--accent)]">
+                    Identificação do plano
+                  </p>
+                  {filteredIdItems.map((item) => {
+                    const existingIdx = scalarFields.indexOf(item.key);
+                    const isChecked = existingIdx >= 0;
+                    return (
+                      <button
+                        key={`pop-id-${item.key}`}
+                        type="button"
+                        onClick={() => {
+                          if (isChecked) {
+                            onRemoveScalarTag(popTarget.address, existingIdx);
+                          } else {
+                            onDropScalar(popTarget.address, item.key);
+                          }
+                        }}
+                        className={`w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                          isChecked
+                            ? 'bg-[var(--accent-soft)]'
+                            : 'hover:bg-[var(--bg-inset)]'
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-[14px] font-semibold text-[var(--ink-primary)] truncate">
+                            {item.label}
+                          </span>
+                          <span className="block text-[13px] text-[var(--ink-muted)] truncate">
+                            {item.preview}
+                          </span>
+                        </span>
+                        {isChecked && (
+                          <Check className="w-5 h-5 text-[var(--accent)] shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredSummaryItems.length > 0 && (
+                <div className="py-1.5">
+                  <p className="px-3.5 py-1.5 text-[13px] font-bold uppercase tracking-wide text-[var(--ink-secondary)]">
+                    Resumos pedagógicos e datas
+                  </p>
+                  {filteredSummaryItems.map((item) => {
+                    const existingIdx = scalarFields.indexOf(item.key);
+                    const isChecked = existingIdx >= 0;
+                    return (
+                      <button
+                        key={`pop-sum-${item.key}`}
+                        type="button"
+                        onClick={() => {
+                          if (isChecked) {
+                            onRemoveScalarTag(popTarget.address, existingIdx);
+                          } else {
+                            onDropScalar(popTarget.address, item.key);
+                          }
+                        }}
+                        className={`w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                          isChecked
+                            ? 'bg-[var(--accent-soft)]'
+                            : 'hover:bg-[var(--bg-inset)]'
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-[14px] font-semibold text-[var(--ink-primary)] truncate">
+                            {item.label}
+                          </span>
+                          <span className="block text-[13px] text-[var(--ink-muted)] truncate">
+                            {item.preview}
+                          </span>
+                        </span>
+                        {isChecked && (
+                          <Check className="w-5 h-5 text-[var(--accent)] shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {columnSuggestions.length === 0 &&
+                filteredIdItems.length === 0 &&
+                filteredSummaryItems.length === 0 && (
+                  <p className="px-4 py-6 text-center text-[14px] text-[var(--ink-muted)]">
+                    Nenhuma sugestão encontrada para &ldquo;{popoverSearch}&rdquo;.
+                  </p>
+                )}
+            </div>
+
+            {/* Rodapé */}
+            <div className="px-3.5 py-2.5 bg-[var(--bg-inset)] border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setPopoverState(null);
+                  onOpenFullInspector?.();
+                }}
+                className="min-h-[44px] px-2 text-[14px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+              >
+                Mais opções / texto livre
+              </button>
+              <button
+                type="button"
+                onClick={() => setPopoverState(null)}
+                className="ui-btn ui-btn-primary px-4"
+              >
+                Concluir
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

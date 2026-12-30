@@ -94,6 +94,7 @@ export interface VisualTemplateCanvasProps {
   onSaveMapping: (label: string) => void;
   onExportMappingJson: () => void;
   onTriggerImportMappingJson: () => void;
+  onOpenFullInspector?: () => void;
 }
 
 const PERIODICITY_FRIENDLY_LABELS: Record<PlanPeriodicity, string> = {
@@ -159,6 +160,7 @@ export function VisualTemplateCanvas({
   onSaveMapping,
   onExportMappingJson,
   onTriggerImportMappingJson,
+  onOpenFullInspector,
 }: VisualTemplateCanvasProps) {
   const [viewMode, setViewMode] = useState<'page' | 'blocks' | 'preview'>('page');
   const [showEmptyParagraphs, setShowEmptyParagraphs] = useState(false);
@@ -1378,6 +1380,9 @@ export function VisualTemplateCanvas({
             onSelectTarget={onSelectTarget}
             onDropScalar={onDropScalar}
             onDropTableColumn={onDropTableColumn}
+            onRemoveScalarTag={onRemoveScalarTag}
+            onRemoveTableColumnTag={onRemoveTableColumnTag}
+            onOpenFullInspector={onOpenFullInspector}
             onClearActiveBlock={onClearActiveBlock}
           />
         ) : model.fileType === 'docx' ? (

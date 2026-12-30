@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, ChevronDown, ChevronUp, FileUp } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   FUNDAMENTAL_DIVERSIFICADA_SUBJECTS,
   FUNDAMENTAL_FGB_SUBJECTS,
@@ -21,11 +21,6 @@ export interface CurriculumSelectorPanelProps {
   setSelectedSegment: (seg: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO') => void;
   subjectCategory: 'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO';
   setSubjectCategory: (cat: 'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO') => void;
-  dataSource: 'oficial' | 'upload';
-  setDataSource: (src: 'oficial' | 'upload') => void;
-  uploadedDb: Record<string, any[][]>;
-  uploadedFileName: string;
-  onExcelUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   planSubject: string;
   setPlanSubject: (subj: string) => void;
   planGrade: string;
@@ -51,11 +46,6 @@ export function CurriculumSelectorPanel({
   setSelectedSegment,
   subjectCategory,
   setSubjectCategory,
-  dataSource,
-  setDataSource,
-  uploadedDb,
-  uploadedFileName,
-  onExcelUpload,
   planSubject,
   setPlanSubject,
   planGrade,
@@ -155,146 +145,78 @@ export function CurriculumSelectorPanel({
           </div>
 
           <div>
-            <span className="ui-label">Origem das aulas</span>
-            <div role="group" aria-label="Selecionar origem das aulas" className="ui-seg">
+            <span className="ui-label">Categoria curricular</span>
+            <div role="group" aria-label="Categoria curricular" className="ui-seg flex-wrap">
               <button
                 type="button"
-                aria-pressed={dataSource === 'oficial'}
-                onClick={() => setDataSource('oficial')}
+                aria-pressed={subjectCategory === 'FGB'}
+                onClick={() => {
+                  setSubjectCategory('FGB');
+                  setPlanSubject('Língua Portuguesa');
+                }}
               >
-                Matriz oficial
+                FGB
               </button>
               <button
                 type="button"
-                aria-pressed={dataSource === 'upload'}
-                onClick={() => setDataSource('upload')}
+                aria-pressed={subjectCategory === 'DIVERSIFICADA'}
+                onClick={() => {
+                  setSubjectCategory('DIVERSIFICADA');
+                  setPlanSubject('Projeto de Vida');
+                }}
               >
-                Planilha própria
+                Diversificada
               </button>
+              {selectedSegment === 'ENSINO MÉDIO' && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={subjectCategory === 'ITINERARIOS'}
+                    onClick={() => {
+                      setSubjectCategory('ITINERARIOS');
+                      setPlanSubject('Aprofundamento em Biologia');
+                    }}
+                  >
+                    Itinerários
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={subjectCategory === 'TECNICO'}
+                    onClick={() => {
+                      setSubjectCategory('TECNICO');
+                      setPlanGrade('2ª Série');
+                      setPlanSubject('Introdução à Administração, Legislação e Pessoas');
+                    }}
+                  >
+                    Técnico
+                  </button>
+                </>
+              )}
             </div>
           </div>
-
-          {dataSource === 'upload' && (
-            <div className="bg-[var(--bg-inset)] p-4 rounded-lg space-y-3">
-              <p className="text-[16px] font-semibold text-[var(--ink-primary)]">
-                Importar planilha personalizada
-              </p>
-              <p className="text-[14px] text-[var(--ink-secondary)] leading-relaxed">
-                Envie um arquivo <strong>.xlsx</strong> ou <strong>.xls</strong> com as colunas do escopo. Cada aba será lida como uma disciplina.
-              </p>
-              <label
-                htmlFor="plan-excel-upload"
-                className="ui-btn ui-btn-secondary w-full border-dashed border-2 cursor-pointer"
-              >
-                <FileUp className="h-5 w-5 text-[var(--accent)] shrink-0" />
-                <span className="truncate">
-                  {uploadedFileName || 'Escolher planilha (.xlsx)'}
-                </span>
-                <input
-                  id="plan-excel-upload"
-                  type="file"
-                  accept=".xlsx, .xls"
-                  onChange={onExcelUpload}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-          )}
-
-          {dataSource === 'oficial' && (
-            <div>
-              <span className="ui-label">Categoria curricular</span>
-              <div role="group" aria-label="Categoria curricular" className="ui-seg flex-wrap">
-                <button
-                  type="button"
-                  aria-pressed={subjectCategory === 'FGB'}
-                  onClick={() => {
-                    setSubjectCategory('FGB');
-                    setPlanSubject('Língua Portuguesa');
-                  }}
-                >
-                  FGB
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={subjectCategory === 'DIVERSIFICADA'}
-                  onClick={() => {
-                    setSubjectCategory('DIVERSIFICADA');
-                    setPlanSubject('Projeto de Vida');
-                  }}
-                >
-                  Diversificada
-                </button>
-                {selectedSegment === 'ENSINO MÉDIO' && (
-                  <>
-                    <button
-                      type="button"
-                      aria-pressed={subjectCategory === 'ITINERARIOS'}
-                      onClick={() => {
-                        setSubjectCategory('ITINERARIOS');
-                        setPlanSubject('Aprofundamento em Biologia');
-                      }}
-                    >
-                      Itinerários
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={subjectCategory === 'TECNICO'}
-                      onClick={() => {
-                        setSubjectCategory('TECNICO');
-                        setPlanGrade('2ª Série');
-                        setPlanSubject('Introdução à Administração, Legislação e Pessoas');
-                      }}
-                    >
-                      Técnico
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
 
           <div>
             <label htmlFor="plan-subject-select" className="ui-label">
               Disciplina
             </label>
-            {dataSource === 'oficial' ? (
-              <select
-                id="plan-subject-select"
-                value={planSubject}
-                onChange={(e) => setPlanSubject(e.target.value)}
-                className="ui-input"
-              >
-                {subjectsList.map((s) => {
-                  const missing2027 =
-                    academicYear === '2027' &&
-                    !hasOfficial2027SubjectData(selectedSegment, subjectCategory, s.id);
-                  return (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                      {missing2027 ? ' (Em breve)' : ''}
-                    </option>
-                  );
-                })}
-              </select>
-            ) : (
-              <select
-                id="plan-subject-select"
-                value={planSubject}
-                onChange={(e) => setPlanSubject(e.target.value)}
-                className="ui-input"
-              >
-                {Object.keys(uploadedDb).length > 0 ? (
-                  Object.keys(uploadedDb).map((sheet) => (
-                    <option key={sheet} value={sheet}>
-                      {sheet}
-                    </option>
-                  ))
-                ) : (
-                  <option value="">Carregue uma planilha primeiro</option>
-                )}
-              </select>
-            )}
+            <select
+              id="plan-subject-select"
+              value={planSubject}
+              onChange={(e) => setPlanSubject(e.target.value)}
+              className="ui-input"
+            >
+              {subjectsList.map((s) => {
+                const missing2027 =
+                  academicYear === '2027' &&
+                  !hasOfficial2027SubjectData(selectedSegment, subjectCategory, s.id);
+                return (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                    {missing2027 ? ' (Em breve)' : ''}
+                  </option>
+                );
+              })}
+            </select>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -302,95 +224,44 @@ export function CurriculumSelectorPanel({
               <label htmlFor="plan-grade-select" className="ui-label">
                 Série / Ano
               </label>
-              {dataSource === 'oficial' ? (
-                <select
-                  id="plan-grade-select"
-                  value={planGrade}
-                  onChange={(e) => setPlanGrade(e.target.value)}
-                  className="ui-input"
-                >
-                  {selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS' ? (
-                    <>
-                      <option value="6º Ano">6º Ano</option>
-                      <option value="7º Ano">7º Ano</option>
-                      <option value="8º Ano">8º Ano</option>
-                      <option value="9º Ano">9º Ano</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="1ª Série">1ª Série</option>
-                      <option value="2ª Série">2ª Série</option>
-                      <option value="3ª Série">3ª Série</option>
-                    </>
-                  )}
-                </select>
-              ) : (
-                <select
-                  id="plan-grade-select"
-                  value={planGrade}
-                  onChange={(e) => setPlanGrade(e.target.value)}
-                  className="ui-input"
-                >
-                  {uploadedDb[planSubject] ? (
-                    Array.from(
-                      new Set(uploadedDb[planSubject].slice(1).map((r) => String(r[0] || '').trim()))
-                    )
-                      .filter(Boolean)
-                      .map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))
-                  ) : (
-                    <option value="">Sem dados</option>
-                  )}
-                </select>
-              )}
+              <select
+                id="plan-grade-select"
+                value={planGrade}
+                onChange={(e) => setPlanGrade(e.target.value)}
+                className="ui-input"
+              >
+                {selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS' ? (
+                  <>
+                    <option value="6º Ano">6º Ano</option>
+                    <option value="7º Ano">7º Ano</option>
+                    <option value="8º Ano">8º Ano</option>
+                    <option value="9º Ano">9º Ano</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="1ª Série">1ª Série</option>
+                    <option value="2ª Série">2ª Série</option>
+                    <option value="3ª Série">3ª Série</option>
+                  </>
+                )}
+              </select>
             </div>
 
             <div>
               <label htmlFor="plan-bimester-select" className="ui-label">
                 Bimestre
               </label>
-              {dataSource === 'oficial' ? (
-                <select
-                  id="plan-bimester-select"
-                  value={planBimester}
-                  onChange={(e) => setPlanBimester(e.target.value)}
-                  className="ui-input"
-                >
-                  <option value="1º Bimestre">1º Bimestre</option>
-                  <option value="2º Bimestre">2º Bimestre</option>
-                  <option value="3º Bimestre">3º Bimestre</option>
-                  <option value="4º Bimestre">4º Bimestre</option>
-                </select>
-              ) : (
-                <select
-                  id="plan-bimester-select"
-                  value={planBimester}
-                  onChange={(e) => setPlanBimester(e.target.value)}
-                  className="ui-input"
-                >
-                  {uploadedDb[planSubject] ? (
-                    Array.from(
-                      new Set(
-                        uploadedDb[planSubject]
-                          .slice(1)
-                          .filter((r) => String(r[0] || '').trim() === planGrade)
-                          .map((r) => String(r[1] || '').trim())
-                      )
-                    )
-                      .filter(Boolean)
-                      .map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))
-                  ) : (
-                    <option value="">Sem dados</option>
-                  )}
-                </select>
-              )}
+              <select
+                id="plan-bimester-select"
+                value={planBimester}
+                onChange={(e) => setPlanBimester(e.target.value)}
+                className="ui-input"
+              >
+                <option value="1º Bimestre">1º Bimestre</option>
+                <option value="2º Bimestre">2º Bimestre</option>
+                <option value="3º Bimestre">3º Bimestre</option>
+                <option value="4º Bimestre">4º Bimestre</option>
+              </select>
             </div>
           </div>
 

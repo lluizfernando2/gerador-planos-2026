@@ -6,11 +6,16 @@ import { pixService } from '../features/pix/pixService';
 export interface WelcomePixModalProps {
   isOpen: boolean;
   onClose: () => void;
+  downloadCompleted?: boolean;
 }
 
 export const PIX_KEY = '3a23adc5-4506-4bf9-bfe6-ad119394853d';
 
-export const WelcomePixModal: React.FC<WelcomePixModalProps> = ({ isOpen, onClose }) => {
+export const WelcomePixModal: React.FC<WelcomePixModalProps> = ({
+  isOpen,
+  onClose,
+  downloadCompleted = false,
+}) => {
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedPayload, setCopiedPayload] = useState(false);
@@ -89,6 +94,15 @@ export const WelcomePixModal: React.FC<WelcomePixModalProps> = ({ isOpen, onClos
         </div>
 
         <div className="px-6 py-5 overflow-y-auto atelier-scroll space-y-5">
+          {downloadCompleted && (
+            <div className="rounded-lg bg-[var(--success-soft)] border border-[var(--success-border)] px-4 py-3 text-[15px] font-medium text-[var(--success-strong)] leading-snug flex items-start gap-2.5">
+              <Check className="w-5 h-5 shrink-0 mt-0.5 text-[var(--success)]" aria-hidden="true" />
+              <span>
+                Download iniciado! Se esta ferramenta ajudou no seu planejamento, considere apoiar o projeto via Pix.
+              </span>
+            </div>
+          )}
+
           <p className="text-[16px] text-[var(--ink-secondary)] leading-relaxed">
             Esta ferramenta é gratuita e mantida de forma independente para poupar horas do planejamento docente na rede estadual. Se ela ajudou na sua rotina, qualquer contribuição pelo Pix é muito bem-vinda.
           </p>

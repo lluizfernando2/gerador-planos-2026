@@ -14,7 +14,7 @@ export const TOUR_STEPS = [
     id: 'step-plan',
     title: 'Gerar o plano de ensino em A4',
     description:
-      'Escolha o ano letivo (2026 ou 2027), o nível de ensino, a disciplina e o bimestre. Em seguida clique no botão azul "Gerar plano".',
+      'Escolha o ano letivo (2026 ou 2027), o nível de ensino, a disciplina e o bimestre. Em seguida clique no botão azul "Gerar plano de ensino".',
     details: [
       'A folha A4 aparece na tela pronta para conferência com o brasão oficial da SEDUC-SP.',
       'Você pode baixar em Word (.docx), baixar em PDF (.pdf) ou enviar direto para a impressora.',
@@ -22,26 +22,15 @@ export const TOUR_STEPS = [
     actionTab: 'plan-generator' as MainTabId,
   },
   {
-    id: 'step-template',
-    title: 'Preencher o modelo Word ou Excel da escola',
+    id: 'step-custom-template',
+    title: 'Editar Template personalizado (Word, Excel e PDF)',
     description:
-      'Se a sua escola usa uma folha ou planilha própria, abra a aba "Word e Excel" e envie o arquivo .docx ou .xlsx.',
+      'Abra a aba "Editar Template personalizado" e escolha Word (.docx), Excel (.xlsx) ou PDF (.pdf) para adaptar o modelo usado pela sua escola.',
     details: [
-      'O sistema reconhece os campos e preenche automaticamente com as aulas do currículo.',
-      'Ao terminar, devolve o seu próprio arquivo preenchido mantendo toda a formatação original.',
+      'No Word e no Excel, o sistema exibe a prévia do seu arquivo original, destaca os campos e abre sugestões ao clicar em cada célula.',
+      'Ao baixar, você recebe uma cópia preenchida do arquivo original (mantendo formatação intacta) ou um PDF editado no próprio navegador.',
     ],
-    actionTab: 'template-filler' as MainTabId,
-  },
-  {
-    id: 'step-pdf',
-    title: 'Criar e editar arquivos PDF',
-    description:
-      'Na aba "Editor de PDF", crie documentos novos com o conteúdo do plano ou abra um PDF do computador para preencher e alterar textos.',
-    details: [
-      'Preencha formulários em PDF automaticamente ou clique na página para escrever e corrigir trechos.',
-      'Tudo é processado localmente no seu navegador, com total privacidade.',
-    ],
-    actionTab: 'pdf-editor' as MainTabId,
+    actionTab: 'custom-template' as MainTabId,
   },
 ];
 

@@ -1,9 +1,9 @@
 import React from 'react';
-import { BookOpen, FileSpreadsheet, FileText, HeartHandshake, History } from 'lucide-react';
+import { BookOpen, FileSpreadsheet, HeartHandshake, History } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import type { AcademicYear } from '../types';
 
-export type MainTabId = 'plan-generator' | 'template-filler' | 'pdf-editor';
+export type MainTabId = 'plan-generator' | 'custom-template';
 
 export interface AppLayoutProps {
   children: React.ReactNode;
@@ -35,22 +35,13 @@ const NAV_ITEMS: ReadonlyArray<{
     activeBg: 'bg-[var(--accent-soft)]',
   },
   {
-    id: 'template-filler',
-    label: 'Word e Excel',
-    mobileLabel: 'Word / Excel',
+    id: 'custom-template',
+    label: 'Editar Template personalizado',
+    mobileLabel: 'Editar Template',
     icon: FileSpreadsheet,
     activeText: 'text-[var(--success)]',
     activeBar: 'bg-[var(--success-solid)]',
     activeBg: 'bg-[var(--success-soft)]',
-  },
-  {
-    id: 'pdf-editor',
-    label: 'Editor de PDF',
-    mobileLabel: 'PDF',
-    icon: FileText,
-    activeText: 'text-[var(--pdf)]',
-    activeBar: 'bg-[var(--pdf-solid)]',
-    activeBg: 'bg-[var(--pdf-soft)]',
   },
 ];
 
@@ -161,12 +152,12 @@ export default function AppLayout({
         {children}
       </main>
 
-      {/* Navegação inferior acessível no mobile (3 abas grandes >= 48px) */}
+      {/* Navegação inferior acessível no mobile (2 abas grandes >= 48px) */}
       <nav
         aria-label="Navegação mobile"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--bg-card)] border-t border-[var(--border-subtle)] shadow-[0_-2px_8px_rgba(15,23,42,0.08)] pb-safe"
       >
-        <div className="grid grid-cols-3 h-[68px]">
+        <div className="grid grid-cols-2 h-[68px]">
           {NAV_ITEMS.map((item) => {
             const IconComp = item.icon;
             const isActive = activeTab === item.id;

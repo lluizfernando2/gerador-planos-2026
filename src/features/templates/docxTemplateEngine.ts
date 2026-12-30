@@ -577,7 +577,7 @@ export async function analyzeDocxTemplate(
   }
   if (headerFields.length === 0 && tables.length === 0) {
     warnings.push(
-      'Nenhuma tag {{...}} ou tabela compatível foi detectada automaticamente. Você pode baixar nosso template exemplo ou adicionar tags do Guia de Tags.'
+      'Nenhuma tag {{...}} ou tabela compatível foi detectada automaticamente. Clique nos campos da página para escolher o preenchimento ou adicione tags do Guia de Marcadores.'
     );
   }
 

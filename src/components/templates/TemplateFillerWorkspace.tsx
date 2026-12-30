@@ -14,7 +14,6 @@ import {
   FileUp,
   Loader2,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -43,8 +42,6 @@ import {
   fillDocxTemplate,
   fillXlsxTemplate,
   findSavedVisualMapping,
-  generateStarterDocxTemplate,
-  generateStarterXlsxTemplate,
   getDefaultSemesterBimesters,
   getScalarBindingFields,
   listSavedVisualMappings,
@@ -84,10 +81,7 @@ export interface TemplateFillerWorkspaceProps {
   subjectCategory: 'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO';
   setSubjectCategory: (cat: 'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO') => void;
   dataSource: 'oficial' | 'upload';
-  setDataSource?: (src: 'oficial' | 'upload') => void;
   uploadedDb: Record<string, any[][]>;
-  uploadedFileName?: string;
-  onExcelUpload?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   planSubject: string;
   setPlanSubject: (subj: string) => void;
   planGrade: string;
@@ -112,6 +106,9 @@ export interface TemplateFillerWorkspaceProps {
   onDeselectAll: (lessons: CurriculumItem[]) => void;
   onToggleLesson: (key: string) => void;
   onOpenPdfFile?: (file: File) => void;
+  preferredFormat?: 'docx' | 'xlsx';
+  embeddedInUnifiedMenu?: boolean;
+  onAfterDownload?: () => void;
   onNotify: (message: string, isError?: boolean) => void;
 }
 
@@ -193,10 +190,7 @@ export function TemplateFillerWorkspace({
   subjectCategory,
   setSubjectCategory,
   dataSource,
-  setDataSource,
   uploadedDb,
-  uploadedFileName,
-  onExcelUpload,
   planSubject,
   setPlanSubject,
   planGrade,
@@ -221,6 +215,9 @@ export function TemplateFillerWorkspace({
   onDeselectAll,
   onToggleLesson,
   onOpenPdfFile,
+  preferredFormat = 'docx',
+  embeddedInUnifiedMenu = false,
+  onAfterDownload,
   onNotify,
 }: TemplateFillerWorkspaceProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -238,6 +235,7 @@ export function TemplateFillerWorkspace({
   const [draggingBlock, setDraggingBlock] = useState<DraggableBlockDef | null>(null);
   const [activeBlock, setActiveBlock] = useState<DraggableBlockDef | null>(null);
   const [selectedTarget, setSelectedTarget] = useState<SelectedTemplateTarget | null>(null);
+  const [showMobileInspector, setShowMobileInspector] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
 
   const [activePeriodicity, setActivePeriodicity] = useState<PlanPeriodicity>('semanal');
@@ -482,6 +480,7 @@ export function TemplateFillerWorkspace({
     setActiveBlock(null);
     setDraggingBlock(null);
     setSelectedTarget(null);
+    setShowMobileInspector(false);
     setIsAnalyzing(true);
     try {
       const { fileType } = validateTemplateFile(fileName, buffer.byteLength, buffer);
@@ -539,31 +538,6 @@ export function TemplateFillerWorkspace({
       await processTemplateArrayBuffer(buffer, file.name);
     } catch {
       const msg = 'Não foi possível ler o arquivo selecionado.';
-      setErrorMessage(msg);
-      onNotify(msg, true);
-    }
-  };
-
-  const handleDownloadStarter = async (type: 'docx' | 'xlsx') => {
-    try {
-      const blob =
-        type === 'docx' ? await generateStarterDocxTemplate() : await generateStarterXlsxTemplate();
-      triggerFileDownload(blob, `Modelo_Plano_Ensino_${academicYear}.${type}`);
-      onNotify(`Modelo exemplo .${type} baixado.`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro ao gerar arquivo exemplo.';
-      onNotify(msg, true);
-    }
-  };
-
-  const handleLoadStarterForQuickTest = async (type: 'docx' | 'xlsx') => {
-    try {
-      const blob =
-        type === 'docx' ? await generateStarterDocxTemplate() : await generateStarterXlsxTemplate();
-      const buffer = await blob.arrayBuffer();
-      await processTemplateArrayBuffer(buffer, `Modelo_Plano_Ensino_${academicYear}.${type}`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro ao carregar arquivo exemplo.';
       setErrorMessage(msg);
       onNotify(msg, true);
     }
@@ -1073,10 +1047,11 @@ export function TemplateFillerWorkspace({
       triggerFileDownload(result.blob, result.fileName);
       setLastFillStats(result.stats);
       onNotify(
-        `Arquivo preenchido baixado (${result.stats.rowsInserted} linha(s) e ${
+        `Cópia preenchida baixada (${result.stats.rowsInserted} linha(s) e ${
           result.stats.tagsReplaced + result.stats.headerFieldsFilled
-        } campo(s)).`
+        } campo(s)). Seu arquivo original não foi alterado.`
       );
+      onAfterDownload?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erro ao preencher o arquivo.';
       setErrorMessage(msg);
@@ -1127,16 +1102,15 @@ export function TemplateFillerWorkspace({
   );
 
   const currentSubjectLabel = useMemo(() => {
-    if (dataSource === 'upload') return planSubject;
     return subjectsList.find((s) => s.id === planSubject)?.label || planSubject;
-  }, [dataSource, planSubject, subjectsList]);
+  }, [planSubject, subjectsList]);
 
   const downloadButtonClass =
     visualModel?.fileType === 'xlsx' ? 'ui-btn ui-btn-success' : 'ui-btn ui-btn-primary';
   const downloadButtonLabel =
     visualModel?.fileType === 'xlsx'
-      ? 'Baixar Excel preenchido (.xlsx)'
-      : 'Baixar Word preenchido (.docx)';
+      ? 'Baixar cópia Excel preenchida (.xlsx)'
+      : 'Baixar cópia Word preenchida (.docx)';
 
   return (
     <div className="space-y-6">
@@ -1166,12 +1140,25 @@ export function TemplateFillerWorkspace({
 
       {/* Cabeçalho da página */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="ui-page-title">Preencher meu modelo Word ou Excel</h1>
-          <p className="ui-body max-w-[65ch]">
-            Envie o arquivo Word (.docx) ou planilha Excel (.xlsx) da sua escola. O sistema preenche automaticamente com as aulas escolhidas e devolve o seu arquivo pronto, mantendo a formatação original.
-          </p>
-        </div>
+        {embeddedInUnifiedMenu ? (
+          <div className="space-y-1">
+            <h2 className="ui-panel-title">
+              {preferredFormat === 'xlsx'
+                ? 'Preencher modelo Excel (.xlsx)'
+                : 'Preencher modelo Word (.docx)'}
+            </h2>
+            <p className="text-[15px] text-[var(--ink-secondary)] max-w-[65ch]">
+              Envie o arquivo da sua escola. Clique em qualquer campo da prévia para escolher o que entra e baixe uma cópia preenchida mantendo o original intacto.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <h1 className="ui-page-title">Preencher meu modelo Word ou Excel</h1>
+            <p className="ui-body max-w-[65ch]">
+              Envie o arquivo Word (.docx) ou planilha Excel (.xlsx) da sua escola. O sistema preenche automaticamente com as aulas escolhidas e devolve uma cópia preenchida do arquivo original, mantendo a formatação intacta.
+            </p>
+          </div>
+        )}
 
         <button
           type="button"
@@ -1237,7 +1224,7 @@ export function TemplateFillerWorkspace({
             <span className="w-7 h-7 rounded-full flex items-center justify-center text-[14px] font-bold shrink-0 bg-[var(--bg-inset)] text-[var(--ink-muted)]">
               3
             </span>
-            <span className="text-[var(--ink-muted)]">Baixar arquivo preenchido</span>
+            <span className="text-[var(--ink-muted)]">Baixar cópia preenchida</span>
           </li>
         </ol>
 
@@ -1312,6 +1299,7 @@ export function TemplateFillerWorkspace({
                     setActiveBlock(null);
                     setDraggingBlock(null);
                     setSelectedTarget(null);
+                    setShowMobileInspector(false);
                     setIsFocusMode(false);
                     setLastFillStats(null);
                     setErrorMessage(null);
@@ -1442,118 +1430,68 @@ export function TemplateFillerWorkspace({
                   </div>
                 </div>
 
-                {setDataSource && (
-                  <div>
-                    <span className="ui-label">Origem das aulas</span>
-                    <div role="group" aria-label="Origem das aulas" className="ui-seg">
-                      <button
-                        type="button"
-                        aria-pressed={dataSource === 'oficial'}
-                        onClick={() => setDataSource('oficial')}
-                      >
-                        Matriz oficial
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={dataSource === 'upload'}
-                        onClick={() => setDataSource('upload')}
-                      >
-                        Planilha própria
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {dataSource === 'upload' && onExcelUpload && (
-                  <div className="p-4 rounded-lg bg-[var(--bg-inset)] space-y-2.5">
-                    <span className="text-[14px] font-semibold text-[var(--ink-primary)] block">
-                      Escopo personalizado (.xlsx / .xls)
-                    </span>
-                    <label
-                      htmlFor="tpl-custom-excel-upload"
-                      className="ui-btn ui-btn-secondary w-full border-dashed border-2 cursor-pointer"
+                <div>
+                  <span className="ui-label">Nível de ensino</span>
+                  <div role="group" aria-label="Nível de ensino" className="ui-seg">
+                    <button
+                      type="button"
+                      aria-pressed={selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS'}
+                      onClick={() => setSelectedSegment('ENSINO FUNDAMENTAL ANOS FINAIS')}
                     >
-                      <Upload className="w-5 h-5 text-[var(--accent)]" />
-                      <span className="truncate">
-                        {uploadedFileName || 'Selecionar planilha de aulas'}
-                      </span>
-                      <input
-                        id="tpl-custom-excel-upload"
-                        type="file"
-                        accept=".xlsx,.xls"
-                        onChange={onExcelUpload}
-                        className="sr-only"
-                      />
-                    </label>
+                      Anos Finais
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={selectedSegment === 'ENSINO MÉDIO'}
+                      onClick={() => setSelectedSegment('ENSINO MÉDIO')}
+                    >
+                      Ensino Médio
+                    </button>
                   </div>
-                )}
+                </div>
 
-                {dataSource === 'oficial' && (
-                  <>
-                    <div>
-                      <span className="ui-label">Nível de ensino</span>
-                      <div role="group" aria-label="Nível de ensino" className="ui-seg">
-                        <button
-                          type="button"
-                          aria-pressed={selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS'}
-                          onClick={() => setSelectedSegment('ENSINO FUNDAMENTAL ANOS FINAIS')}
-                        >
-                          Anos Finais
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={selectedSegment === 'ENSINO MÉDIO'}
-                          onClick={() => setSelectedSegment('ENSINO MÉDIO')}
-                        >
-                          Ensino Médio
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <span className="ui-label">Categoria curricular</span>
-                      <div role="group" aria-label="Categoria curricular" className="ui-seg flex-wrap">
-                        {(
-                          selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS'
-                            ? (['FGB', 'DIVERSIFICADA'] as const)
-                            : (['FGB', 'DIVERSIFICADA', 'ITINERARIOS', 'TECNICO'] as const)
-                        ).map((cat) => (
-                          <button
-                            key={cat}
-                            type="button"
-                            aria-pressed={subjectCategory === cat}
-                            onClick={() => {
-                              setSubjectCategory(cat);
-                              const nextList =
-                                selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS'
-                                  ? cat === 'FGB'
-                                    ? FUNDAMENTAL_FGB_SUBJECTS
-                                    : FUNDAMENTAL_DIVERSIFICADA_SUBJECTS
-                                  : cat === 'FGB'
-                                  ? MEDIO_FGB_SUBJECTS
-                                  : cat === 'DIVERSIFICADA'
-                                  ? MEDIO_DIVERSIFICADA_SUBJECTS
-                                  : cat === 'TECNICO'
-                                  ? MEDIO_TECNICO_SUBJECTS
-                                  : MEDIO_ITINERARIOS_SUBJECTS;
-                              if (nextList.length > 0) {
-                                setPlanSubject(nextList[0].id);
-                              }
-                            }}
-                          >
-                            {cat === 'FGB'
-                              ? 'FGB'
+                <div>
+                  <span className="ui-label">Categoria curricular</span>
+                  <div role="group" aria-label="Categoria curricular" className="ui-seg flex-wrap">
+                    {(
+                      selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS'
+                        ? (['FGB', 'DIVERSIFICADA'] as const)
+                        : (['FGB', 'DIVERSIFICADA', 'ITINERARIOS', 'TECNICO'] as const)
+                    ).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        aria-pressed={subjectCategory === cat}
+                        onClick={() => {
+                          setSubjectCategory(cat);
+                          const nextList =
+                            selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS'
+                              ? cat === 'FGB'
+                                ? FUNDAMENTAL_FGB_SUBJECTS
+                                : FUNDAMENTAL_DIVERSIFICADA_SUBJECTS
+                              : cat === 'FGB'
+                              ? MEDIO_FGB_SUBJECTS
                               : cat === 'DIVERSIFICADA'
-                              ? 'Diversificada'
-                              : cat === 'ITINERARIOS'
-                              ? 'Itinerários'
-                              : 'Técnico'}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
+                              ? MEDIO_DIVERSIFICADA_SUBJECTS
+                              : cat === 'TECNICO'
+                              ? MEDIO_TECNICO_SUBJECTS
+                              : MEDIO_ITINERARIOS_SUBJECTS;
+                          if (nextList.length > 0) {
+                            setPlanSubject(nextList[0].id);
+                          }
+                        }}
+                      >
+                        {cat === 'FGB'
+                          ? 'FGB'
+                          : cat === 'DIVERSIFICADA'
+                          ? 'Diversificada'
+                          : cat === 'ITINERARIOS'
+                          ? 'Itinerários'
+                          : 'Técnico'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <div>
                   <label htmlFor="tpl-subject-select" className="ui-label">
@@ -1565,23 +1503,17 @@ export function TemplateFillerWorkspace({
                     onChange={(e) => setPlanSubject(e.target.value)}
                     className="ui-input"
                   >
-                    {dataSource === 'upload'
-                      ? Object.keys(uploadedDb).map((sheetName) => (
-                          <option key={sheetName} value={sheetName}>
-                            {sheetName}
-                          </option>
-                        ))
-                      : subjectsList.map((subj) => {
-                          const missing2027 =
-                            academicYear === '2027' &&
-                            !hasOfficial2027SubjectData(selectedSegment, subjectCategory, subj.id);
-                          return (
-                            <option key={subj.id} value={subj.id}>
-                              {subj.label}
-                              {missing2027 ? ' (Em breve)' : ''}
-                            </option>
-                          );
-                        })}
+                    {subjectsList.map((subj) => {
+                      const missing2027 =
+                        academicYear === '2027' &&
+                        !hasOfficial2027SubjectData(selectedSegment, subjectCategory, subj.id);
+                      return (
+                        <option key={subj.id} value={subj.id}>
+                          {subj.label}
+                          {missing2027 ? ' (Em breve)' : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -1821,15 +1753,6 @@ export function TemplateFillerWorkspace({
                                   >
                                     Usar 2026
                                   </button>
-                                  {setDataSource && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setDataSource('upload')}
-                                      className="ui-btn ui-btn-secondary"
-                                    >
-                                      Planilha própria
-                                    </button>
-                                  )}
                                 </div>
                               </>
                             ) : dataSource === 'oficial' &&
@@ -1924,9 +1847,15 @@ export function TemplateFillerWorkspace({
           {!visualModel ? (
             <section className="ui-panel p-6 sm:p-8 space-y-6">
               <div className="space-y-1.5">
-                <h2 className="ui-panel-title">Abrir o modelo da sua escola</h2>
+                <h2 className="ui-panel-title">
+                  {preferredFormat === 'xlsx'
+                    ? 'Abrir a planilha Excel (.xlsx) da sua escola'
+                    : 'Abrir o documento Word (.docx) da sua escola'}
+                </h2>
                 <p className="ui-body max-w-[65ch]">
-                  Envie o arquivo Word (.docx) ou planilha Excel (.xlsx) que a escola já usa. Você verá a própria página do seu documento com os campos e tabelas destacados onde entrarão os dados do currículo de 2027.
+                  {preferredFormat === 'xlsx'
+                    ? `Envie a planilha Excel (.xlsx) ou arquivo Word (.docx) que a escola já usa. Você verá a prévia original da sua página com os campos e tabelas destacados para os dados de ${academicYear}.`
+                    : `Envie o arquivo Word (.docx) ou planilha Excel (.xlsx) que a escola já usa. Você verá a prévia original da sua página com os campos e tabelas destacados para os dados de ${academicYear}.`}
                 </p>
               </div>
 
@@ -1965,16 +1894,22 @@ export function TemplateFillerWorkspace({
                         Arraste seu arquivo aqui ou clique no botão abaixo
                       </p>
                       <p className="text-[14px] text-[var(--ink-muted)]">
-                        Aceita Word (.docx) e Excel (.xlsx) até 10 MB. Arquivos PDF são encaminhados automaticamente ao Editor de PDF.
+                        Aceita Word (.docx) e Excel (.xlsx) até 10 MB. Seu arquivo original nunca é alterado: baixamos uma cópia preenchida.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="ui-btn ui-btn-primary min-h-[52px] px-6 text-[16px]"
+                      className={`${
+                        preferredFormat === 'xlsx' ? 'ui-btn ui-btn-success' : 'ui-btn ui-btn-primary'
+                      } min-h-[52px] px-6 text-[16px]`}
                     >
                       <FileUp className="w-5 h-5" />
-                      <span>Escolher arquivo do computador</span>
+                      <span>
+                        {preferredFormat === 'xlsx'
+                          ? 'Escolher arquivo Excel ou Word'
+                          : 'Escolher arquivo Word ou Excel'}
+                      </span>
                     </button>
                   </div>
                 )}
@@ -1986,47 +1921,6 @@ export function TemplateFillerWorkspace({
                   <span>{errorMessage}</span>
                 </div>
               )}
-
-              {/* Exemplos prontos coloridos por formato */}
-              <div className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
-                <p className="text-[16px] font-semibold text-[var(--ink-primary)]">
-                  Quer testar agora ou baixar um modelo pronto?
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => handleLoadStarterForQuickTest('docx')}
-                    className="ui-btn ui-btn-primary w-full"
-                  >
-                    <FileText className="w-5 h-5 shrink-0" />
-                    <span>Abrir exemplo Word (.docx)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleLoadStarterForQuickTest('xlsx')}
-                    className="ui-btn ui-btn-success w-full"
-                  >
-                    <FileSpreadsheet className="w-5 h-5 shrink-0" />
-                    <span>Abrir exemplo Excel (.xlsx)</span>
-                  </button>
-                </div>
-                <div className="flex flex-wrap items-center gap-4 pt-1 text-[14px]">
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadStarter('docx')}
-                    className="font-semibold text-[var(--accent)] hover:underline cursor-pointer"
-                  >
-                    Baixar modelo Word vazio (.docx)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadStarter('xlsx')}
-                    className="font-semibold text-[var(--success)] hover:underline cursor-pointer"
-                  >
-                    Baixar modelo Excel vazio (.xlsx)
-                  </button>
-                </div>
-              </div>
 
               {savedMappings.length > 0 && (
                 <div className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
@@ -2206,6 +2100,7 @@ export function TemplateFillerWorkspace({
                   onSaveMapping={handleSaveMapping}
                   onExportMappingJson={handleExportMappingJson}
                   onTriggerImportMappingJson={() => jsonImportInputRef.current?.click()}
+                  onOpenFullInspector={() => setShowMobileInspector(true)}
                 />
               </div>
 
@@ -2216,7 +2111,7 @@ export function TemplateFillerWorkspace({
                     <div className="flex items-center gap-2 text-[14px] text-[var(--warn-strong)] font-semibold">
                       <AlertTriangle className="w-5 h-5 shrink-0 text-[var(--warn-ink)]" />
                       <span>
-                        {currentSubjectLabel} (2027) em atualização. Troque para 2026 ou importe uma planilha.
+                        {currentSubjectLabel} (2027) em atualização. Troque para a base de 2026 para continuar.
                       </span>
                     </div>
                   ) : previewBuild.error ? (
@@ -2228,7 +2123,7 @@ export function TemplateFillerWorkspace({
                     <div className="flex items-center gap-2 text-[16px] text-[var(--success)] font-semibold">
                       <Check className="w-5 h-5 shrink-0" />
                       <span className="tabular-nums">
-                        Arquivo pronto baixado ({lastFillStats.rowsInserted} linha(s) e{' '}
+                        Cópia preenchida baixada ({lastFillStats.rowsInserted} linha(s) e{' '}
                         {lastFillStats.tagsReplaced + lastFillStats.headerFieldsFilled} campo(s)).
                       </span>
                     </div>
@@ -2239,7 +2134,7 @@ export function TemplateFillerWorkspace({
                     </p>
                   )}
                   <p className="text-[14px] text-[var(--ink-muted)]">
-                    O arquivo preenchido é devolvido no seu formato original, preservando fontes, bordas e margens.
+                    Gera uma cópia preenchida do seu arquivo original ({visualModel.fileName.replace(/\.(docx|xlsx)$/i, '')}_Preenchido.{visualModel.fileType}), mantendo fontes, bordas e margens intactas. O arquivo original não é alterado.
                   </p>
                 </div>
 
@@ -2267,15 +2162,15 @@ export function TemplateFillerWorkspace({
         </div>
       </div>
 
-      {/* Mobile (< lg): Gaveta confortável ao clicar em qualquer célula da folha */}
+      {/* Mobile (< lg): Gaveta confortável aberta sob demanda pelo botão "Mais opções / texto livre" */}
       <AnimatePresence>
-        {visualModel && selectedTarget && (
+        {visualModel && selectedTarget && showMobileInspector && (
           <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setSelectedTarget(null)}
+              onClick={() => setShowMobileInspector(false)}
               className="absolute inset-0 bg-black/60 backdrop-blur-xs"
             />
             <motion.div
@@ -2291,7 +2186,7 @@ export function TemplateFillerWorkspace({
                 mapping={visualMapping}
                 activePeriodicity={activePeriodicity}
                 previewContext={previewBuild.context}
-                onClose={() => setSelectedTarget(null)}
+                onClose={() => setShowMobileInspector(false)}
                 onChangeTextOverride={handleChangeTextOverride}
                 onAddQuickScalarTag={handleDropScalar}
                 onAddTableColumnTag={handleDropTableColumn}

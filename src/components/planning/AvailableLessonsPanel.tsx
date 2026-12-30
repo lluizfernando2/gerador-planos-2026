@@ -31,7 +31,6 @@ export interface AvailableLessonsPanelProps {
   onToggleLesson: (key: string) => void;
   onGeneratePlan: () => void;
   onSwitchTo2026?: () => void;
-  onSwitchToUpload?: () => void;
 }
 
 export function AvailableLessonsPanel({
@@ -50,7 +49,6 @@ export function AvailableLessonsPanel({
   onToggleLesson,
   onGeneratePlan,
   onSwitchTo2026,
-  onSwitchToUpload,
 }: AvailableLessonsPanelProps) {
   const isConstruction =
     dataSource === 'oficial' &&
@@ -97,28 +95,17 @@ export function AvailableLessonsPanel({
           Base 2027 de {planSubject} em atualização
         </h2>
         <p className="text-[16px] text-[var(--warn-strong)] leading-relaxed">
-          O material oficial de 2027 para <strong>{planSubject}</strong> ({categoryLabel}) ainda não foi integrado. Você pode usar a base de 2026 ou importar uma planilha própria.
+          O material oficial de 2027 para <strong>{planSubject}</strong> ({categoryLabel}) ainda não foi integrado. Você pode usar a base de 2026 enquanto isso.
         </p>
-        {(onSwitchTo2026 || onSwitchToUpload) && (
+        {onSwitchTo2026 && (
           <div className="flex flex-col gap-2.5 pt-1">
-            {onSwitchTo2026 && (
-              <button
-                type="button"
-                onClick={onSwitchTo2026}
-                className="ui-btn ui-btn-primary w-full"
-              >
-                Usar base de 2026
-              </button>
-            )}
-            {onSwitchToUpload && (
-              <button
-                type="button"
-                onClick={onSwitchToUpload}
-                className="ui-btn ui-btn-secondary w-full"
-              >
-                Importar planilha própria
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onSwitchTo2026}
+              className="ui-btn ui-btn-primary w-full"
+            >
+              Usar base de 2026
+            </button>
           </div>
         )}
       </section>
@@ -132,7 +119,7 @@ export function AvailableLessonsPanel({
           Matriz de {planSubject} em preparação
         </h2>
         <p className="text-[16px] text-[var(--warn-strong)] leading-relaxed">
-          A matriz oficial desta disciplina está em integração. Use a opção <strong>Planilha própria</strong> acima para importar seu arquivo agora mesmo.
+          A matriz oficial desta disciplina está em integração e será disponibilizada em breve.
         </p>
       </section>
     );

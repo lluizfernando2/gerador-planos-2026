@@ -427,6 +427,24 @@
   background-clip: content-box;
 }
 
+@keyframes template-field-blink {
+  0%,
+  100% {
+    background-color: #DBEAFE;
+    box-shadow: inset 0 0 0 2.5px #1D4ED8, 0 0 0 2px rgba(29, 78, 216, 0.35);
+  }
+  50% {
+    background-color: #BFDBFE;
+    box-shadow: inset 0 0 0 3px #1E40AF, 0 0 0 5px rgba(29, 78, 216, 0.22);
+  }
+}
+
+.template-field-blink {
+  animation: template-field-blink 1.1s ease-in-out infinite;
+  position: relative;
+  z-index: 5;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -434,5 +452,11 @@
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .template-field-blink {
+    animation: none;
+    background-color: #DBEAFE;
+    box-shadow: inset 0 0 0 3px #1D4ED8;
   }
 }

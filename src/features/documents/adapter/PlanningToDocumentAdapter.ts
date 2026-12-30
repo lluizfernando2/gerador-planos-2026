@@ -18,7 +18,7 @@ export class PlanningToDocumentAdapter {
       metadata: {
         title: `Plano de Ensino ${academicYear} - ${data.componente}`,
         docente: data.docente || 'Docente Não Informado',
-        escola: data.escola || 'E.E. PROF. FRANCISCO ALVARES',
+        escola: data.escola || 'E.E. Unidade Escolar',
         componente: data.componente || 'Componente Curricular',
         serie: data.serie || 'Ano/Série',
         bimestre: data.bimestre || 'Bimestre',
@@ -38,7 +38,7 @@ export class PlanningToDocumentAdapter {
         },
       },
       header: {
-        schoolName: data.escola || 'E.E. PROF. FRANCISCO ALVARES',
+        schoolName: data.escola || 'E.E. Unidade Escolar',
         regionalDirectorate: 'DIRETORIA DE ENSINO / UNIDADE REGIONAL DE ENSINO - SÃO PAULO',
         stateTitle: 'SECRETARIA DE ESTADO DA EDUCAÇÃO DE SÃO PAULO',
         showLogo: true,
@@ -132,7 +132,7 @@ export class PlanningToDocumentAdapter {
         backgroundColorHex: '#C4BC96',
         cells: [
           {
-            text: (data.escola || 'E.E. PROF. FRANCISCO ALVARES').toUpperCase(),
+            text: (data.escola || 'E.E. Unidade Escolar').toUpperCase(),
             bold: true,
             align: 'center',
             colSpan: 3,

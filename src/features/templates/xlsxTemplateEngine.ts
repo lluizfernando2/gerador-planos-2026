@@ -334,7 +334,7 @@ export async function analyzeXlsxTemplate(
   }
   if (headerFields.length === 0 && tables.length === 0) {
     warnings.push(
-      'Nenhuma tag {{...}} ou tabela compatível foi detectada automaticamente na planilha. Baixe o modelo .xlsx exemplo ou insira tags do Guia de Tags.'
+      'Nenhuma tag {{...}} ou tabela compatível foi detectada automaticamente na planilha. Clique nas células da página para escolher o preenchimento ou insira tags do Guia de Marcadores.'
     );
   }
 
