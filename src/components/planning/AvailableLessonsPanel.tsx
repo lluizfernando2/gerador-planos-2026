@@ -17,6 +17,11 @@ import {
   analyzeLessonPriority,
   getPriorityExamForSegment,
 } from '../../features/curriculum/prioritySkills';
+import {
+  getFarolMatchesForLesson,
+  getProvaPaulistaFarol,
+  parseLessonNumber,
+} from '../../features/curriculum/provaPaulistaFarol';
 import { AcademicYear, CurriculumItem } from '../../types';
 
 export interface AvailableLessonsPanelProps {
@@ -32,6 +37,7 @@ export interface AvailableLessonsPanelProps {
   isGeneratingPlan: boolean;
   highlightPrioritySkills?: boolean;
   includeSkillCodes?: boolean;
+  showProvaPaulistaFarol?: boolean;
   onSelectAll: (lessons: CurriculumItem[]) => void;
   onDeselectAll: (lessons: CurriculumItem[]) => void;
   onToggleLesson: (key: string) => void;
@@ -52,6 +58,7 @@ export function AvailableLessonsPanel({
   isGeneratingPlan,
   highlightPrioritySkills = true,
   includeSkillCodes = true,
+  showProvaPaulistaFarol = true,
   onSelectAll,
   onDeselectAll,
   onToggleLesson,
@@ -143,37 +150,47 @@ export function AvailableLessonsPanel({
     analyzeLessonPriority(lesson, selectedSegment, planSubject)
   );
   const priorityCount = lessonPriorities.filter(Boolean).length;
+  const farol = showProvaPaulistaFarol
+    ? getProvaPaulistaFarol(planSubject, planGrade || '', planBimester, academicYear)
+    : null;
 
   return (
     <section className="ui-panel overflow-hidden flex flex-col max-h-[540px]">
-      <div className="bg-[var(--bg-inset)] border-b border-[var(--border-subtle)] px-5 py-4 shrink-0 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="ui-panel-title">Aulas do bimestre</h2>
-          <p className="text-[14px] text-[var(--ink-muted)] tabular-nums mt-0.5">
-            {activeSelectedCount} de {lessons.length} selecionadas
-            {highlightPrioritySkills && priorityCount > 0 && (
-              <span className="text-[#92400E] font-semibold">
-                {' '}· {priorityCount} prioritária(s) {examName}
-              </span>
-            )}
-          </p>
+      <div className="bg-[var(--bg-inset)] border-b border-[var(--border-subtle)] px-5 py-4 shrink-0 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="ui-panel-title">Aulas do bimestre</h2>
+            <p className="text-[14px] text-[var(--ink-muted)] tabular-nums mt-0.5">
+              {activeSelectedCount} de {lessons.length} selecionadas
+              {highlightPrioritySkills && priorityCount > 0 && (
+                <span className="text-[#92400E] font-semibold">
+                  {' '}· {priorityCount} prioritária(s) {examName}
+                </span>
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSelectAll(lessons)}
+              className="ui-btn ui-btn-secondary px-3"
+            >
+              Marcar todas
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeselectAll(lessons)}
+              className="ui-btn ui-btn-ghost px-3"
+            >
+              Limpar
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => onSelectAll(lessons)}
-            className="ui-btn ui-btn-secondary px-3"
-          >
-            Marcar todas
-          </button>
-          <button
-            type="button"
-            onClick={() => onDeselectAll(lessons)}
-            className="ui-btn ui-btn-ghost px-3"
-          >
-            Limpar
-          </button>
-        </div>
+        {farol && (
+          <div className="rounded-lg border border-[#93C5FD] bg-[#EFF6FF] dark:bg-blue-950/50 dark:border-blue-700 px-3 py-2 text-[14px] font-semibold text-[#1E3A8A] dark:text-blue-200 leading-snug">
+            Farol da Prova Paulista disponível · {farol.totalQuestoes} questões ({farol.blocos.length} AEs)
+          </div>
+        )}
       </div>
 
       <div className="overflow-y-auto atelier-scroll divide-y divide-[var(--border-subtle)] flex-1 bg-[var(--bg-card)]">
@@ -189,6 +206,9 @@ export function AvailableLessonsPanel({
               includeSkillCodes && priority && priority.codes.length > 0
                 ? ` · ${priority.codes[0]}`
                 : '';
+            const lessonNum = parseLessonNumber(lesson);
+            const farolMatches = farol ? getFarolMatchesForLesson(farol, lessonNum) : [];
+            const uniqueFarolAEs = Array.from(new Set(farolMatches.map((m) => m.aeCode)));
             return (
               <label
                 key={key}
@@ -216,6 +236,14 @@ export function AvailableLessonsPanel({
                         className="inline-flex items-center px-2 py-0.5 rounded border text-[13px] font-bold bg-[#FEF3C7] text-[#92400E] border-[#F59E0B] leading-tight"
                       >
                         ★ {priority.exam}{badgeCode}
+                      </span>
+                    )}
+                    {uniqueFarolAEs.length > 0 && (
+                      <span
+                        title={`Avaliada no Farol da Prova Paulista (${uniqueFarolAEs.join(', ')})`}
+                        className="inline-flex items-center px-2 py-0.5 rounded border text-[13px] font-semibold bg-[#EFF6FF] text-[#1E3A8A] border-[#93C5FD] dark:bg-blue-950/60 dark:text-blue-200 dark:border-blue-700 leading-tight"
+                      >
+                        Prova Paulista · {uniqueFarolAEs.join(', ')}
                       </span>
                     )}
                   </div>

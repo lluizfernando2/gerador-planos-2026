@@ -1,7 +1,8 @@
 import { PDFDocument, PDFFont, StandardFonts, rgb } from 'pdf-lib';
 import { LOGO_SP_BASE64 } from '../../data/logoSp';
 import { AcademicYear, MarginSettings, PlanDisplayOptions, PlanFormat, WeekPlan } from '../../types';
-import { getPriorityExamForSegment, stripSkillCodesFromText } from '../curriculum/prioritySkills';
+import { PlanningToDocumentAdapter } from '../documents/adapter/PlanningToDocumentAdapter';
+import { renderDocumentModelToPdf } from './documentModelPdfRenderer';
 import {
   detectScalarFieldFromLabel,
   resolveScalarTagAlias,
@@ -296,10 +297,12 @@ function slugSafe(value: string): string {
 }
 
 /**
- * Generates a formatted, multi-page A4 landscape PDF from a generated lesson plan.
+ * Generates a formatted, multi-page A4 portrait PDF cloning the gold-standard HTML
+ * for Oficial, Modo Oficial 1 Editável, and Modelo EFAPE formats.
  */
 export async function generateLessonPlanPdfBlob(options: {
   escola: string;
+  diretoria?: string;
   docente: string;
   segmento: string;
   componente: string;
@@ -313,369 +316,32 @@ export async function generateLessonPlanPdfBlob(options: {
   margins: MarginSettings;
   displayOptions?: PlanDisplayOptions;
 }): Promise<PdfGenerationResult> {
-  const pdfDoc = await PDFDocument.create();
   const year = options.academicYear || '2027';
-  pdfDoc.setTitle(
-    sanitizeForPdfWinAnsi(`Plano de Ensino ${year} - ${options.componente} - ${options.serie}`)
-  );
-  pdfDoc.setAuthor(sanitizeForPdfWinAnsi(options.docente || 'Docente SEDUC-SP'));
-  pdfDoc.setCreator('Currículo Priorizado SEDUC-SP');
-
-  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const logoImage = await tryEmbedSeducLogo(pdfDoc);
-
-  // Landscape A4
-  const pageWidth = A4_HEIGHT_PT;
-  const pageHeight = A4_WIDTH_PT;
-  const mLeft = Math.max(24, Math.min(90, (options.margins.left || 1.27) * CM_TO_PT));
-  const mRight = Math.max(24, Math.min(90, (options.margins.right || 1.27) * CM_TO_PT));
-  const mTop = Math.max(24, Math.min(90, (options.margins.top || 1.27) * CM_TO_PT));
-  const mBottom = Math.max(28, Math.min(90, (options.margins.bottom || 1.27) * CM_TO_PT));
-  const contentWidth = pageWidth - mLeft - mRight;
-  const footerReserve = 18;
-
-  const inkDark = rgb(0.059, 0.09, 0.165);
-  const inkMuted = rgb(0.28, 0.33, 0.41);
-  const navy = rgb(0.114, 0.251, 0.569);
-  const accentRed = rgb(0.725, 0.11, 0.11);
-  const borderCol = rgb(0.78, 0.82, 0.88);
-  const headerTint = rgb(0.94, 0.96, 0.99);
-  const zebraTint = rgb(0.975, 0.982, 0.992);
-
-  let page = pdfDoc.addPage([pageWidth, pageHeight]);
-  let cursorY = pageHeight - mTop;
-
-  // Institutional Header
-  const headerTopY = cursorY;
-  let logoWidthUsed = 0;
-  if (logoImage) {
-    const targetH = 44;
-    const scale = targetH / logoImage.height;
-    const targetW = logoImage.width * scale;
-    page.drawImage(logoImage, {
-      x: mLeft,
-      y: headerTopY - targetH,
-      width: targetW,
-      height: targetH,
-    });
-    logoWidthUsed = targetW + 14;
-  }
-
-  const titleX = mLeft + logoWidthUsed;
-  page.drawText(sanitizeForPdfWinAnsi('SECRETARIA DA EDUCAÇÃO DO ESTADO DE SÃO PAULO'), {
-    x: titleX,
-    y: headerTopY - 14,
-    size: 10,
-    font: fontBold,
-    color: navy,
+  const adapter = new PlanningToDocumentAdapter();
+  const docModel = adapter.adapt({
+    escola: options.escola,
+    diretoria: options.diretoria,
+    docente: options.docente,
+    segmento: options.segmento,
+    componente: options.componente,
+    serie: options.serie,
+    bimestre: options.bimestre,
+    semanas: options.semanas || [],
+    trabalhosDate: options.trabalhosDate,
+    avaliacoesDate: options.avaliacoesDate,
+    format: options.format,
+    margins: options.margins,
+    academicYear: year,
+    displayOptions: options.displayOptions,
   });
-  page.drawText(
-    sanitizeForPdfWinAnsi(
-      `PLANO DE ENSINO ${year} - ${options.componente || 'Componente Curricular'}`
-    ),
-    {
-      x: titleX,
-      y: headerTopY - 30,
-      size: 14,
-      font: fontBold,
-      color: inkDark,
-    }
-  );
-  page.drawText(
-    sanitizeForPdfWinAnsi(
-      `${options.escola || 'E.E. Unidade Escolar'}  |  ${options.segmento || 'Ensino Fundamental'}`
-    ),
-    {
-      x: titleX,
-      y: headerTopY - 43,
-      size: 9.5,
-      font: fontRegular,
-      color: inkMuted,
-    }
-  );
-
-  cursorY = headerTopY - 52;
-  page.drawLine({
-    start: { x: mLeft, y: cursorY },
-    end: { x: pageWidth - mRight, y: cursorY },
-    thickness: 1.5,
-    color: accentRed,
-  });
-  cursorY -= 12;
-
-  // Metadata Box (2 rows x 3 cols)
-  const metaRows = [
-    [
-      { label: 'Unidade Escolar', value: options.escola || 'E.E. Unidade Escolar' },
-      { label: 'Docente', value: options.docente || 'Docente Responsável' },
-      { label: 'Ano Letivo / Bimestre', value: `${year} - ${options.bimestre}` },
-    ],
-    [
-      { label: 'Componente Curricular', value: options.componente || '-' },
-      { label: 'Ano / Série', value: options.serie || '-' },
-      {
-        label: 'Trabalhos / Avaliações',
-        value: `${options.trabalhosDate || '-'} | ${options.avaliacoesDate || '-'}`,
-      },
-    ],
-  ];
-
-  const metaColW = contentWidth / 3;
-  const metaRowH = 28;
-  for (const row of metaRows) {
-    row.forEach((cell, idx) => {
-      const cx = mLeft + idx * metaColW;
-      page.drawRectangle({
-        x: cx,
-        y: cursorY - metaRowH,
-        width: metaColW,
-        height: metaRowH,
-        color: headerTint,
-        borderColor: borderCol,
-        borderWidth: 0.6,
-      });
-      page.drawText(sanitizeForPdfWinAnsi(cell.label), {
-        x: cx + 6,
-        y: cursorY - 10,
-        size: 7.5,
-        font: fontBold,
-        color: navy,
-      });
-      const valLines = wrapPdfText(cell.value, fontRegular, 9, metaColW - 12);
-      page.drawText(valLines[0] || '-', {
-        x: cx + 6,
-        y: cursorY - 22,
-        size: 9,
-        font: fontRegular,
-        color: inkDark,
-      });
-    });
-    cursorY -= metaRowH;
-  }
-
-  cursorY -= 12;
-
-  const opts = options.displayOptions;
-  const highlightPriority = opts ? opts.highlightPrioritySkills !== false : true;
-  const includeSkillCodes = opts ? opts.includeSkillCodes !== false : true;
-  const examName = getPriorityExamForSegment(options.segmento);
-  const weeks = options.semanas || [];
-
-  if (highlightPriority) {
-    const pCodes = new Set<string>();
-    const pNotes = new Set<string>();
-    let pWeeks = 0;
-    weeks.forEach((w) => {
-      if (w.prioritySummary && w.prioritySummary.lessonCount > 0) {
-        pWeeks++;
-        w.prioritySummary.codes.forEach((c) => pCodes.add(c));
-        w.prioritySummary.focusNotes.forEach((n) => pNotes.add(n));
-      }
-    });
-
-    if (pWeeks > 0) {
-      const summaryParts: string[] = [
-        `Presente(s) em ${pWeeks} semana(s) do bimestre.`,
-      ];
-      if (includeSkillCodes && pCodes.size > 0) {
-        summaryParts.push(`Códigos: ${Array.from(pCodes).join(', ')}`);
-      }
-      if (pNotes.size > 0) {
-        summaryParts.push(Array.from(pNotes).slice(0, 3).join(' | '));
-      }
-      const bannerTitle =
-        examName === 'Provão Paulista'
-          ? 'HABILIDADES PRIORITÁRIAS - PROVÃO PAULISTA / ENEM'
-          : 'HABILIDADES PRIORITÁRIAS - SARESP (ANOS FINAIS)';
-      const bodyLines = wrapPdfText(summaryParts.join('  '), fontRegular, 8, contentWidth - 16).slice(0, 3);
-      const bannerH = 18 + bodyLines.length * 10.5 + 6;
-      const amberBg = rgb(0.996, 0.953, 0.78); // #FEF3C7
-      const amberBorder = rgb(0.851, 0.467, 0.024); // #D97706
-      const amberText = rgb(0.471, 0.208, 0.059); // #78350F
-
-      page.drawRectangle({
-        x: mLeft,
-        y: cursorY - bannerH,
-        width: contentWidth,
-        height: bannerH,
-        color: amberBg,
-        borderColor: amberBorder,
-        borderWidth: 0.9,
-      });
-      page.drawText(sanitizeForPdfWinAnsi(bannerTitle), {
-        x: mLeft + 8,
-        y: cursorY - 12,
-        size: 8.5,
-        font: fontBold,
-        color: amberText,
-      });
-      let by = cursorY - 24;
-      bodyLines.forEach((ln) => {
-        page.drawText(ln, {
-          x: mLeft + 8,
-          y: by,
-          size: 8,
-          font: fontRegular,
-          color: inkDark,
-        });
-        by -= 10.5;
-      });
-      cursorY -= bannerH + 10;
-    }
-  }
-
-  // Weekly Schedule Table
-  const columns = [
-    { label: 'Semana / Período', pct: 0.13 },
-    { label: 'Aulas', pct: 0.09 },
-    { label: 'Conteúdos / Objetos', pct: 0.24 },
-    { label: 'Habilidades / AE', pct: 0.22 },
-    { label: 'Objetivos (Bloom)', pct: 0.16 },
-    { label: 'Estratégias e Avaliação', pct: 0.16 },
-  ];
-  const colWidths = columns.map((c) => c.pct * contentWidth);
-  const tableHeaderH = 22;
-
-  const drawTableHeader = () => {
-    let cx = mLeft;
-    columns.forEach((col, i) => {
-      const w = colWidths[i];
-      page.drawRectangle({
-        x: cx,
-        y: cursorY - tableHeaderH,
-        width: w,
-        height: tableHeaderH,
-        color: navy,
-        borderColor: navy,
-        borderWidth: 0.6,
-      });
-      page.drawText(sanitizeForPdfWinAnsi(col.label), {
-        x: cx + 5,
-        y: cursorY - 14.5,
-        size: 8.5,
-        font: fontBold,
-        color: rgb(1, 1, 1),
-      });
-      cx += w;
-    });
-    cursorY -= tableHeaderH;
-  };
-
-  const ensureSpace = (neededHeight: number) => {
-    if (cursorY - neededHeight < mBottom + footerReserve) {
-      page = pdfDoc.addPage([pageWidth, pageHeight]);
-      cursorY = pageHeight - mTop;
-      drawTableHeader();
-    }
-  };
-
-  drawTableHeader();
-
-  const bodySize = 8.5;
-  const lineH = 11.2;
-  const cellPadX = 5;
-  const cellPadY = 5;
-
-  weeks.forEach((week, rowIdx) => {
-    const weekLabel = week.periodo
-      ? `Semana ${week.semana || rowIdx + 1}\n${week.periodo}`
-      : `Semana ${week.semana || rowIdx + 1}`;
-    let aePlain = stripHtmlToPlainText(week.ae || '-');
-    let bloomPlain = stripHtmlToPlainText(week.acoes_bloom || '-');
-    if (!highlightPriority) {
-      aePlain = aePlain.replace(/★?\s*Prioritária\s+(?:SARESP|Provão Paulista)\s*/gi, '').trim();
-    } else if (
-      week.prioritySummary &&
-      week.prioritySummary.lessonCount > 0 &&
-      !/priorit[aá]ria\s+(?:saresp|prov[aã]o\s+paulista)/i.test(aePlain)
-    ) {
-      aePlain = `[PRIORITÁRIA ${week.prioritySummary.exam.toUpperCase()}]\n${aePlain}`;
-    }
-    if (!includeSkillCodes) {
-      aePlain = stripSkillCodesFromText(aePlain);
-      bloomPlain = stripSkillCodesFromText(bloomPlain);
-    }
-
-    const rawCells = [
-      stripHtmlToPlainText(weekLabel),
-      stripHtmlToPlainText(week.aulas_escopo || '-'),
-      stripHtmlToPlainText(week.conteudos || '-'),
-      aePlain,
-      bloomPlain,
-      stripHtmlToPlainText(
-        [week.estrategia, week.estrategia_verificacao, week.avaliacao].filter(Boolean).join('\n') || '-'
-      ),
-    ];
-
-    const wrappedCols = rawCells.map((txt, cIdx) => {
-      const lines = wrapPdfText(txt, cIdx === 0 ? fontBold : fontRegular, bodySize, colWidths[cIdx] - cellPadX * 2);
-      return lines.length > 0 ? lines : ['-'];
-    });
-
-    const maxAvailableH = pageHeight - mTop - mBottom - footerReserve - tableHeaderH - 8;
-    const maxLinesPerSlice = Math.max(4, Math.floor((maxAvailableH - cellPadY * 2) / lineH));
-    const totalLines = Math.max(...wrappedCols.map((l) => l.length));
-
-    for (let offset = 0; offset < totalLines; offset += maxLinesPerSlice) {
-      const sliceCols = wrappedCols.map((lines) => lines.slice(offset, offset + maxLinesPerSlice));
-      const sliceMaxLines = Math.max(1, ...sliceCols.map((l) => l.length));
-      const rowH = sliceMaxLines * lineH + cellPadY * 2;
-
-      ensureSpace(rowH);
-
-      let cx = mLeft;
-      const fillBg = rowIdx % 2 === 1 ? zebraTint : rgb(1, 1, 1);
-      sliceCols.forEach((lines, cIdx) => {
-        const w = colWidths[cIdx];
-        page.drawRectangle({
-          x: cx,
-          y: cursorY - rowH,
-          width: w,
-          height: rowH,
-          color: fillBg,
-          borderColor: borderCol,
-          borderWidth: 0.5,
-        });
-        let ty = cursorY - cellPadY - bodySize;
-        const f = cIdx === 0 ? fontBold : fontRegular;
-        for (const ln of lines) {
-          if (ln) {
-            page.drawText(ln, {
-              x: cx + cellPadX,
-              y: ty,
-              size: bodySize,
-              font: f,
-              color: inkDark,
-            });
-          }
-          ty -= lineH;
-        }
-        cx += w;
-      });
-      cursorY -= rowH;
-    }
-  });
-
-  // Page numbers
-  const pages = pdfDoc.getPages();
-  pages.forEach((p, idx) => {
-    const footerText = sanitizeForPdfWinAnsi(
-      `Currículo Priorizado · SEDUC-SP (${year}) · ${options.componente} · ${options.serie} · Página ${idx + 1} de ${pages.length}`
-    );
-    p.drawText(footerText, {
-      x: mLeft,
-      y: Math.max(12, mBottom - 14),
-      size: 8,
-      font: fontRegular,
-      color: inkMuted,
-    });
-  });
-
-  const pdfBytes = await pdfDoc.save();
-  const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-  const fileName = `Plano_Ensino_${year}_${slugSafe(options.componente)}_${slugSafe(options.serie)}.pdf`;
-  return { blob, fileName, pageCount: pages.length };
+  const formatSlug =
+    options.format === 'ava-efape'
+      ? 'efape'
+      : options.format === 'campinas-leste-custom'
+      ? 'oficial_editavel'
+      : 'oficial';
+  const fileName = `Plano_Ensino_${year}_${slugSafe(options.componente)}_${slugSafe(options.serie)}_${formatSlug}.pdf`;
+  return renderDocumentModelToPdf(docModel, fileName);
 }
 
 /**

@@ -185,7 +185,7 @@ function buildSectionsForType(
   highlightPriority: boolean
 ): GeneratedSeducSection[] {
   const { subject, grade, bimester, segment, resolvedAcademicYear, priorityExam } = diagnosis;
-  const escola = (input.escola || '').trim() || 'Unidade Escolar SEDUC-SP';
+  const escola = (input.escola || '').trim();
   const docente = (input.docente || '').trim() || 'Docente Responsável';
   const paee = (input.paee || '').trim() || 'Professor(a) Especialista PAEE';
   const extracted = input.extractedSource || null;
@@ -874,7 +874,7 @@ export function generateSeducDocuments(input: SeducDocumentGenerationInput): Sed
       grade: diagnosis.grade,
       bimester: diagnosis.bimester,
       periodRange,
-      escola: (input.escola || '').trim() || extracted?.detectedSchool || 'Unidade Escolar SEDUC-SP',
+      escola: (input.escola || '').trim() || extracted?.detectedSchool || '',
       docente: (input.docente || '').trim() || extracted?.detectedTeacher || 'Docente Responsável',
       paee: (input.paee || '').trim() || undefined,
       sourceFileName: extracted?.fileName,

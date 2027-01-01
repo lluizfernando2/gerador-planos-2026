@@ -47,21 +47,25 @@ export interface WeekPrioritySummary {
 export interface PlanDisplayOptions {
   highlightPrioritySkills: boolean;
   includeSkillCodes: boolean;
+  useTopicMarkersAndNumbering: boolean;
   includeVerificationActivities: boolean;
   showBloomReference: boolean;
   showStrategiesLegend: boolean;
   showCalendarDates: boolean;
   showReferences: boolean;
+  showProvaPaulistaFarol?: boolean;
 }
 
 export const DEFAULT_PLAN_DISPLAY_OPTIONS: PlanDisplayOptions = {
   highlightPrioritySkills: true,
   includeSkillCodes: true,
+  useTopicMarkersAndNumbering: true,
   includeVerificationActivities: true,
   showBloomReference: true,
   showStrategiesLegend: true,
   showCalendarDates: true,
   showReferences: true,
+  showProvaPaulistaFarol: true,
 };
 
 export interface WeekPlan {

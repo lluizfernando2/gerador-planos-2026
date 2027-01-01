@@ -58,7 +58,7 @@ export default function HelpSection({ onStartTour }: HelpSectionProps) {
     },
     {
       q: 'Como funciona a exportação dos planos de aula?',
-      a: 'Você pode exportar os planos em arquivo formatado do Microsoft Word (.docx) ou PDF pronto para impressão nas normas A4 oficiais da diretoria de ensino.'
+      a: 'Você pode exportar os planos em arquivo formatado do Microsoft Word (.docx) ou PDF pronto para impressão nas normas A4 oficiais da SEDUC-SP.'
     }
   ];
 

@@ -21,11 +21,13 @@ interface ToggleItemDef {
 const COMPACT_PLAN_OPTIONS: PlanDisplayOptions = {
   highlightPrioritySkills: true,
   includeSkillCodes: false,
+  useTopicMarkersAndNumbering: true,
   includeVerificationActivities: true,
   showBloomReference: false,
   showStrategiesLegend: false,
   showCalendarDates: false,
   showReferences: false,
+  showProvaPaulistaFarol: true,
 };
 
 function getToggleItems(examName: string): ToggleItemDef[] {
@@ -38,10 +40,22 @@ function getToggleItems(examName: string): ToggleItemDef[] {
       highlightAccent: true,
     },
     {
+      key: 'showProvaPaulistaFarol',
+      label: 'Farol da Prova Paulista',
+      shortLabel: 'Farol Prova Paulista',
+      description: 'Inclui o quadro oficial de questões e conteúdos da Prova Paulista quando existir',
+    },
+    {
       key: 'includeSkillCodes',
       label: 'Códigos das habilidades (EF / EM)',
       shortLabel: 'Códigos',
       description: 'Mostra códigos como EF06MA02 e EM13MAT103',
+    },
+    {
+      key: 'useTopicMarkersAndNumbering',
+      label: 'Marcadores e numeração nos tópicos',
+      shortLabel: 'Marcadores',
+      description: 'Separa cada tópico com marcador (•) e numeração (1., 2., 3.)',
     },
     {
       key: 'includeVerificationActivities',

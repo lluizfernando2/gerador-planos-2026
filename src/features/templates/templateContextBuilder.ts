@@ -390,7 +390,7 @@ export const COLUMN_FIELD_LABELS: Record<TemplateColumnKey, string> = {
 
 export const TEMPLATE_TAG_CATALOG: TagGuideEntry[] = [
   // Identificação
-  { tag: '{{escola}}', label: 'Escola', description: 'Nome da Unidade Escolar informada nos filtros.', category: 'identificacao', example: 'E.E. Prof. João da Silva' },
+  { tag: '{{escola}}', label: 'Escola', description: 'Nome da Unidade Escolar informada nos filtros.', category: 'identificacao', example: 'Nome da Escola informada pelo docente' },
   { tag: '{{docente}}', label: 'Docente', description: 'Nome completo do(a) professor(a).', category: 'identificacao', example: 'Prof. Maria Oliveira' },
   { tag: '{{disciplina}}', label: 'Disciplina', description: 'Componente curricular selecionado.', category: 'identificacao', example: 'Matemática' },
   { tag: '{{serie}}', label: 'Ano / Série', description: 'Ano do Fundamental ou Série do Ensino Médio.', category: 'identificacao', example: '6º Ano' },
@@ -714,11 +714,13 @@ function compileSingleBimesterData(params: BuildTemplateContextParams, targetBim
     displayOptions: {
       highlightPrioritySkills: params.options.highlightPrioritySkills !== false,
       includeSkillCodes: params.options.includeSkillCodes,
+      useTopicMarkersAndNumbering: false,
       includeVerificationActivities: params.options.includeVerificationActivities,
       showBloomReference: false,
       showStrategiesLegend: false,
       showCalendarDates: false,
       showReferences: false,
+      showProvaPaulistaFarol: false,
     },
   });
 
@@ -900,7 +902,7 @@ export function buildTemplatePlanContext(params: BuildTemplateContextParams): Te
       : 'Ensino Técnico Profissional';
 
   const scalars: Record<TemplateScalarKey, string> = {
-    escola: (schoolName || '').trim() || 'E.E. Unidade Escolar',
+    escola: (schoolName || '').trim(),
     docente: (docenteName || '').trim() || 'Docente Responsável',
     segmento: selectedSegment || 'ENSINO FUNDAMENTAL ANOS FINAIS',
     categoria: categoryLabel,

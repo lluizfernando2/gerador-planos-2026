@@ -8,6 +8,7 @@ import { DocumentModel } from './model/DocumentModel';
 
 export interface DocumentModelData {
   escola: string;
+  diretoria?: string;
   docente: string;
   segmento: string;
   componente: string;
@@ -43,7 +44,8 @@ export class HtmlDocumentRenderer implements IDocumentRenderer {
         model.trabalhosDate || '',
         model.avaliacoesDate || '',
         year,
-        model.displayOptions
+        model.displayOptions,
+        model.diretoria
       );
     }
 
@@ -58,7 +60,8 @@ export class HtmlDocumentRenderer implements IDocumentRenderer {
       model.trabalhosDate,
       model.avaliacoesDate,
       year,
-      model.displayOptions
+      model.displayOptions,
+      model.diretoria
     );
   }
 
@@ -143,7 +146,7 @@ export class DocxDocumentEngine {
     const marginRightCm = formatCm(m.right);
 
     const isEfape = model.format === 'ava-efape';
-    const dynamicStyle = isEfape ? `
+    const dynamicStyle = `
       @page Section1 {
         size: 21.0cm 29.7cm;
         margin: ${marginTopCm}cm ${marginRightCm}cm ${marginBottomCm}cm ${marginLeftCm}cm;
@@ -152,21 +155,11 @@ export class DocxDocumentEngine {
         mso-paper-source: 0;
       }
       div.Section1 { page: Section1; }
-      body { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #000000; line-height: 1.15; background-color: #ffffff; }
-      table { width: 100%; border-collapse: collapse; margin-bottom: 8pt; border: 1.5pt solid #000000; table-layout: fixed; mso-table-layout-alt: fixed; }
-      td, th { border: 1pt solid #000000; padding: 4pt 6pt; vertical-align: top; font-size: 10pt; word-wrap: break-word; }
-    ` : `
-      @page Section1 {
-        size: 21.0cm 29.7cm;
-        margin: ${marginTopCm}cm ${marginRightCm}cm ${marginBottomCm}cm ${marginLeftCm}cm;
-        mso-header-margin: 35.4pt;
-        mso-footer-margin: 35.4pt;
-        mso-paper-source: 0;
-      }
-      div.Section1 { page: Section1; }
-      body { font-family: Cambria, 'Cambria Math', Georgia, serif; font-size: 11pt; color: #000000; line-height: 1.15; background-color: #ffffff; }
-      table { width: 100%; border-collapse: collapse; margin-bottom: 12pt; border: 1pt solid #000000; table-layout: fixed; mso-table-layout-alt: fixed; }
-      td, th { border: 1pt solid #000000; padding: 5pt 8pt; vertical-align: top; font-size: 11pt; word-wrap: break-word; }
+      body { font-family: Cambria, 'Cambria Math', Georgia, serif; font-size: 11pt; color: #000000; line-height: ${isEfape ? '1.35' : '1.2'}; background-color: #ffffff; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: ${isEfape ? '10pt' : '12pt'}; table-layout: fixed; mso-table-layout-alt: fixed; font-family: Cambria, 'Cambria Math', Georgia, serif; }
+      table[style*="border: none"] td, table[style*="border:none"] td { border: none; }
+      .weekly-plan-page { border: none; box-shadow: none; padding: 0; background: transparent; }
+      .no-print { display: none; }
     `;
 
     const fullHtml = `<html xmlns:v="urn:schemas-microsoft-com:vml"

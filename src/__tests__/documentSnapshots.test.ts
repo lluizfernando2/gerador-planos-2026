@@ -31,7 +31,7 @@ describe('Document Generation Snapshots (Baseline Characterization)', () => {
     }
   ];
 
-  it('characterizes buildDocumentHTML output (Modelo Oficial 1 - Campinas Leste)', () => {
+  it('characterizes buildDocumentHTML output (Modelo Oficial 1)', () => {
     const html = buildDocumentHTML(
       fixedSchool,
       fixedDocente,

@@ -27,6 +27,8 @@ export interface CurriculumSelectorPanelProps {
   setPlanGrade: (grade: string) => void;
   planBimester: string;
   setPlanBimester: (bim: string) => void;
+  regionalUnit: string;
+  setRegionalUnit: (name: string) => void;
   schoolName: string;
   setSchoolName: (name: string) => void;
   docenteName: string;
@@ -52,6 +54,8 @@ export function CurriculumSelectorPanel({
   setPlanGrade,
   planBimester,
   setPlanBimester,
+  regionalUnit,
+  setRegionalUnit,
   schoolName,
   setSchoolName,
   docenteName,
@@ -291,6 +295,20 @@ export function CurriculumSelectorPanel({
 
         <div className="space-y-4">
           <div>
+            <label htmlFor="plan-regional-input" className="ui-label">
+              Unidade Regional de Ensino (URE / Diretoria)
+            </label>
+            <input
+              id="plan-regional-input"
+              type="text"
+              value={regionalUnit}
+              onChange={(e) => setRegionalUnit(e.target.value)}
+              placeholder="Digite a URE ou Diretoria de Ensino"
+              className="ui-input"
+            />
+          </div>
+
+          <div>
             <label htmlFor="plan-school-input" className="ui-label">
               Nome da escola
             </label>
@@ -299,7 +317,7 @@ export function CurriculumSelectorPanel({
               type="text"
               value={schoolName}
               onChange={(e) => setSchoolName(e.target.value)}
-              placeholder="Ex: E.E. Nome da Escola"
+              placeholder="Digite o nome da escola"
               className="ui-input"
             />
           </div>

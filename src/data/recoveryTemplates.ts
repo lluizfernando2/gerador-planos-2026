@@ -140,7 +140,7 @@ export function buildRecoveryPlanHTML(a,e,i,o){const s=renderMarkdownTableToHtml
         </colgroup>
         <tr>
           <td width="25%" style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: bold; font-size: 12pt; color: #1e3a8a; background-color: #f8fafc; width: 25%; word-wrap: break-word;">Unidade Escolar:</td>
-          <td width="75%" style="border: 1px solid #cbd5e1; padding: 8px 12px; color: #334155; width: 75%; font-size: 11pt; font-weight: normal; word-wrap: break-word;" colspan="3">${escapeHtml(a)||"E.E. de Ensino Integral Estadual"}</td>
+          <td width="75%" style="border: 1px solid #cbd5e1; padding: 8px 12px; color: #334155; width: 75%; font-size: 11pt; font-weight: normal; word-wrap: break-word;" colspan="3">${escapeHtml(a)||""}</td>
         </tr>
         <tr>
           <td width="25%" style="border: 1px solid #cbd5e1; padding: 8px 12px; font-weight: bold; font-size: 12pt; color: #1e3a8a; background-color: #f8fafc; width: 25%; word-wrap: break-word;">Docente Responsável:</td>
@@ -253,7 +253,7 @@ export function buildRecoveryPlanHTML(a,e,i,o){const s=renderMarkdownTableToHtml
 export function generateRecoveryPlanMarkdown(a,e,i,o){const s=(o.adaptacaoCurricularOptions&&o.adaptacaoCurricularOptions.length>0?o.adaptacaoCurricularOptions:["Responder dúvidas recorrentes, retomando explicações","Oferecer exemplos adicionais ou utilizar outra estratégia de explicação para o mesmo conceito","Propor atividades de apoio para estudantes que ainda não consolidaram a aprendizagem","Disponibilizar desafios para estudantes que já dominaram o conteúdo"]).map(c=>`- ${c}`).join(`
 `),t=o.sugestaoMateriais||"Jogos pedagógicos, fichas de exercícios impressas com apoio visual, esquemas gráficos e infográficos, objetos manipuláveis e tutoria entre pares.",d=o.retomadaAprendizagensAnteriores||"Revisão prática dos conceitos fundamentais do 1º e 2º bimestres anteriores necessários para a consolidação das habilidades essenciais em defasagem.";return`# PLANO DE RECUPERAÇÃO SEMESTRAL (2026)
 
-**Unidade Escolar**: ${a||"E.E. de Ensino Integral Estadual"}  
+**Unidade Escolar**: ${a||""}  
 **Docente Responsável**: ${e||"Professor(a) de Apoio Escolar / Tutor"}  
 **Componente Curricular**: ${o.componente}  
 **Série / Ano**: ${o.ano}  

@@ -36,6 +36,7 @@ import {
   triggerFileDownload,
   buildStandaloneHtmlDocument,
   buildPrintIframeHtml,
+  buildPlanExportFileName,
   copyLockedTablesForGoogleDocs,
   downloadPlanDocument,
   downloadPlanPdf,
@@ -129,6 +130,7 @@ export default function App() {
   }, []);
 
   // Estados do gerador de planos
+  const [regionalUnit, setRegionalUnit] = useState('');
   const [schoolName, setSchoolName] = useState('');
   const [docenteName, setDocenteName] = useState('');
   const [selectedSegment, setSelectedSegment] = useState<'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO'>(
@@ -486,6 +488,7 @@ export default function App() {
         uploadedDb,
         weeklyCustomAllocations,
         items,
+        regionalUnit,
         schoolName,
         docenteName,
         selectedSegment,
@@ -505,6 +508,7 @@ export default function App() {
       uploadedDb,
       weeklyCustomAllocations,
       items,
+      regionalUnit,
       schoolName,
       docenteName,
       selectedSegment,
@@ -575,7 +579,7 @@ export default function App() {
       return;
     }
     try {
-      await copyLockedTablesForGoogleDocs(generatedDocHtml, marginSettings);
+      await copyLockedTablesForGoogleDocs(generatedDocHtml, marginSettings, planFormat);
       showToast('Tabelas copiadas para colar no Google Docs.');
     } catch {
       showToast('Erro ao copiar.', true);
@@ -588,9 +592,21 @@ export default function App() {
       return;
     }
     const cleanDocHtml = sanitizeHtmlForExport(generatedDocHtml);
-    const fullHtml = buildStandaloneHtmlDocument(cleanDocHtml, planFormat, academicYear);
+    const fullHtml = buildStandaloneHtmlDocument(cleanDocHtml, planFormat, academicYear, marginSettings);
     const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-    triggerFileDownload(blob, `Plano_Ensino_${academicYear}_${planFormat}.html`);
+    triggerFileDownload(
+      blob,
+      buildPlanExportFileName(
+        {
+          academicYear,
+          format: planFormat,
+          componente: planSubject,
+          serie: planGrade,
+          bimestre: planBimester,
+        },
+        'html'
+      )
+    );
     showToast('Arquivo HTML baixado.');
     handleOpenSupportAfterDownload();
   };
@@ -603,8 +619,9 @@ export default function App() {
 
     showToast('Preparando arquivo Word (.docx)…');
     const downloadedExt = await downloadPlanDocument({
-      escola: schoolName || 'E.E. Unidade Escolar',
-      docente: docenteName || 'Docente',
+      escola: schoolName.trim(),
+      diretoria: regionalUnit.trim(),
+      docente: docenteName.trim(),
       segmento: selectedSegment || 'Ensino Fundamental Anos Finais',
       componente: planSubject || 'Componente Curricular',
       serie: planGrade || 'Ano/Série',
@@ -634,8 +651,9 @@ export default function App() {
     setIsExportingPdf(true);
     try {
       const pages = await downloadPlanPdf({
-        escola: schoolName || 'E.E. Unidade Escolar',
-        docente: docenteName || 'Docente',
+        escola: schoolName.trim(),
+        diretoria: regionalUnit.trim(),
+        docente: docenteName.trim(),
         segmento: selectedSegment || 'Ensino Fundamental Anos Finais',
         componente: planSubject || 'Componente Curricular',
         serie: planGrade || 'Ano/Série',
@@ -670,7 +688,9 @@ export default function App() {
         throw new Error('Faça login com o Google para salvar direto no Google Docs.');
       }
       const docTitle = `Plano de Ensino ${academicYear} - ${planSubject || 'Curriculo'} - ${planGrade || ''} - ${planBimester || ''}`;
-      const docUrl = await saveToGoogleDocs(docTitle, generatedDocHtml, workspaceToken);
+      const cleanDocHtml = sanitizeHtmlForExport(generatedDocHtml);
+      const standaloneHtml = buildStandaloneHtmlDocument(cleanDocHtml, planFormat, academicYear, marginSettings);
+      const docUrl = await saveToGoogleDocs(docTitle, standaloneHtml, workspaceToken);
       const opened = window.open(docUrl, '_blank', 'noopener,noreferrer');
       if (opened) {
         showToast('Documento salvo no Google Docs.');
@@ -906,6 +926,8 @@ export default function App() {
                   setPlanGrade={setPlanGrade}
                   planBimester={planBimester}
                   setPlanBimester={setPlanBimester}
+                  regionalUnit={regionalUnit}
+                  setRegionalUnit={setRegionalUnit}
                   schoolName={schoolName}
                   setSchoolName={setSchoolName}
                   docenteName={docenteName}
@@ -951,6 +973,7 @@ export default function App() {
                   isGeneratingPlan={isGeneratingPlan}
                   highlightPrioritySkills={planDisplayOptions.highlightPrioritySkills}
                   includeSkillCodes={planDisplayOptions.includeSkillCodes}
+                  showProvaPaulistaFarol={planDisplayOptions.showProvaPaulistaFarol !== false}
                   onSelectAll={selectAllPlanLessons}
                   onDeselectAll={deselectAllPlanLessons}
                   onToggleLesson={togglePlanLesson}

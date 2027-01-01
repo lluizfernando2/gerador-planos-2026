@@ -1,8 +1,45 @@
-export type BlockType = 'paragraph' | 'heading' | 'table' | 'pageBreak';
+export type BlockType = 'paragraph' | 'heading' | 'table' | 'divider' | 'pageBreak';
+
+export interface DocTextRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  colorHex?: string;
+  shadingHex?: string;
+  borderHex?: string;
+  fontSizePt?: number;
+}
+
+export interface DocRichParagraph {
+  runs: DocTextRun[];
+  align?: 'left' | 'center' | 'right' | 'justify';
+  indentLeftPt?: number;
+  firstLineIndentPt?: number;
+  spaceBeforePt?: number;
+  spaceAfterPt?: number;
+  lineSpacing?: number;
+  shadingHex?: string;
+  borderLeft?: { colorHex: string; sizePt: number };
+  borderBottom?: { colorHex: string; sizePt: number };
+}
+
+export interface DocBorderSpec {
+  style: 'solid' | 'none' | 'dashed';
+  colorHex?: string;
+  sizePt?: number;
+}
+
+export interface DocImageSpec {
+  base64DataUri: string;
+  widthPt: number;
+  heightPt?: number;
+  align?: 'left' | 'center' | 'right';
+}
 
 export interface DocParagraphBlock {
   type: 'paragraph';
   text: string;
+  runs?: DocTextRun[];
   align?: 'left' | 'center' | 'right' | 'justify';
   bold?: boolean;
   italic?: boolean;
@@ -23,17 +60,36 @@ export interface DocHeadingBlock {
   spaceAfterPt?: number;
 }
 
+export interface DocDividerBlock {
+  type: 'divider';
+  colorHex: string;
+  sizePt: number;
+  style?: 'solid' | 'dashed';
+  spaceBeforePt?: number;
+  spaceAfterPt?: number;
+}
+
 export interface DocTableCell {
   text: string;
+  paragraphs?: DocRichParagraph[];
+  image?: DocImageSpec;
   bold?: boolean;
   italic?: boolean;
   align?: 'left' | 'center' | 'right' | 'justify';
+  verticalAlign?: 'top' | 'center' | 'bottom';
   colSpan?: number;
   rowSpan?: number;
   backgroundColorHex?: string;
   textColorHex?: string;
   fontSizePt?: number;
   paddingMm?: { top: number; bottom: number; left: number; right: number };
+  paddingPt?: { top: number; bottom: number; left: number; right: number };
+  borders?: {
+    top?: DocBorderSpec;
+    bottom?: DocBorderSpec;
+    left?: DocBorderSpec;
+    right?: DocBorderSpec;
+  };
   borderTop?: boolean;
   borderBottom?: boolean;
   borderLeft?: boolean;
@@ -43,6 +99,7 @@ export interface DocTableCell {
 export interface DocTableRow {
   isHeader?: boolean;
   cantSplit?: boolean;
+  heightPt?: number;
   backgroundColorHex?: string;
   cells: DocTableCell[];
 }
@@ -53,13 +110,28 @@ export interface DocTableBlock {
   colWidthsTwips?: number[];
   rows: DocTableRow[];
   cantSplit?: boolean;
+  borders?: {
+    outer?: DocBorderSpec;
+    inner?: DocBorderSpec;
+    top?: DocBorderSpec;
+    bottom?: DocBorderSpec;
+    left?: DocBorderSpec;
+    right?: DocBorderSpec;
+  };
+  spaceBeforePt?: number;
+  spaceAfterPt?: number;
 }
 
 export interface DocPageBreakBlock {
   type: 'pageBreak';
 }
 
-export type DocBlock = DocParagraphBlock | DocHeadingBlock | DocTableBlock | DocPageBreakBlock;
+export type DocBlock =
+  | DocParagraphBlock
+  | DocHeadingBlock
+  | DocTableBlock
+  | DocDividerBlock
+  | DocPageBreakBlock;
 
 export interface PageConfig {
   paperSize: 'A4';
@@ -79,12 +151,14 @@ export interface DocumentHeaderConfig {
   regionalDirectorate: string;
   stateTitle: string;
   showLogo?: boolean;
+  hideRunningHeader?: boolean;
 }
 
 export interface DocumentFooterConfig {
   showPageNumbers: boolean;
   leftText?: string;
   rightText?: string;
+  hideRunningFooter?: boolean;
 }
 
 export interface DocumentStyleConfig {
@@ -102,7 +176,7 @@ export interface DocumentModel {
     componente: string;
     serie: string;
     bimestre: string;
-    format: 'campinas-leste' | 'ava-efape';
+    format: 'campinas-leste' | 'campinas-leste-custom' | 'ava-efape';
     createdAt: string;
   };
   page: PageConfig;

@@ -179,6 +179,7 @@ export interface GeneratePlanParams {
   uploadedDb: Record<string, any[][]>;
   weeklyCustomAllocations: Record<number, { lessonKeys: string[]; projectDates: string; projectDescription: string }>;
   items: CurriculumItem[];
+  regionalUnit?: string;
   schoolName: string;
   docenteName: string;
   selectedSegment: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO';
@@ -247,6 +248,7 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
     uploadedDb,
     weeklyCustomAllocations,
     items,
+    regionalUnit,
     schoolName,
     docenteName,
     selectedSegment,
@@ -1640,7 +1642,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
           trabalhosDate,
           avaliacoesDate,
           academicYear,
-          opts
+          opts,
+          regionalUnit
         )
       : buildDocumentHTML(
           schoolName,
@@ -1653,7 +1656,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
           trabalhosDate,
           avaliacoesDate,
           academicYear,
-          opts
+          opts,
+          regionalUnit
         );
 
   return { docHtml, fullWeeks };

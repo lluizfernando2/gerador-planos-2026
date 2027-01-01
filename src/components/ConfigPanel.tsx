@@ -243,8 +243,8 @@ export default function ConfigPanel({
                 {[
                   {
                     id: 'campinas-leste',
-                    title: 'Modelo Oficial (SEDUC-SP / Campinas Leste 2026)',
-                    desc: 'Formatado em landscape A4, cabeçalho institucional em bege/verde/amarelo, Ações Bloom e cronograma semanal de 10/11 semanas.'
+                    title: 'Modelo Oficial 1 (SEDUC-SP)',
+                    desc: 'Formatado em A4 retrato, cabeçalho institucional, Ações Bloom, Farol da Prova Paulista (quando disponível) e cronograma semanal.'
                   },
                   {
                     id: 'campinas-leste-custom',
@@ -778,7 +778,11 @@ export default function ConfigPanel({
                 <div>
                   <span className="text-slate-400 block text-[10px]">Modelo:</span>
                   <span className="font-bold text-slate-700 dark:text-slate-200">
-                    {planFormat === 'campinas-leste' ? 'Oficial SEDUC-SP' : planFormat}
+                    {planFormat === 'campinas-leste'
+                      ? 'Oficial SEDUC-SP'
+                      : planFormat === 'campinas-leste-custom'
+                      ? 'Oficial Editável'
+                      : 'AVA-EFAPE'}
                   </span>
                 </div>
                 <div>

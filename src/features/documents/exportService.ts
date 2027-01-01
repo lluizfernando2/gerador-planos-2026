@@ -18,6 +18,45 @@ export function sanitizeHtmlForExport(html: string): string {
   return sanitizePreviewHtml(replacedButtons);
 }
 
+export function getPlanFormatFileSlug(format: PlanFormat): string {
+  if (format === 'ava-efape') return 'efape';
+  if (format === 'campinas-leste-custom') return 'oficial_editavel';
+  return 'oficial';
+}
+
+function slugSafeFilePart(text: string | undefined): string {
+  if (!text) return '';
+  return String(text)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/°/g, 'o')
+    .replace(/º/g, 'o')
+    .replace(/ª/g, 'a')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+}
+
+export function buildPlanExportFileName(
+  options: {
+    academicYear?: AcademicYear;
+    format: PlanFormat;
+    componente?: string;
+    serie?: string;
+    bimestre?: string;
+  },
+  ext: 'docx' | 'doc' | 'html' | 'pdf'
+): string {
+  const year = options.academicYear || '2027';
+  const parts = ['Plano_Ensino', year];
+  const comp = slugSafeFilePart(options.componente);
+  const serie = slugSafeFilePart(options.serie);
+  if (comp) parts.push(comp);
+  if (serie) parts.push(serie);
+  parts.push(getPlanFormatFileSlug(options.format));
+  return `${parts.join('_')}.${ext}`;
+}
+
 export function triggerFileDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -37,31 +76,28 @@ export function triggerFileDownload(blob: Blob, filename: string): void {
 export function buildStandaloneHtmlDocument(
   cleanDocHtml: string,
   planFormat: PlanFormat,
-  academicYear: AcademicYear = '2026'
+  academicYear: AcademicYear = '2026',
+  marginSettings?: MarginSettings
 ): string {
   const isEfape = planFormat === 'ava-efape';
+  const m = marginSettings || { top: 1.27, bottom: 1.27, left: 1.27, right: 1.27 };
+  const pad = `${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left}cm`;
   const dynamicStyle = isEfape
     ? `
-      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-      body { font-family: Arial, Helvetica, sans-serif; background-color: #f1f5f9; margin: 0; padding: 40px; display: flex; justify-content: center; }
-      .plano-page { background: white; width: 100%; max-width: 1100px; padding: 1.27cm; box-shadow: 0 10px 25px rgba(0,0,0,0.1); box-sizing: border-box; font-size: 11pt; color: black; line-height: 1.45; }
-      p { margin-top: 0; margin-bottom: 6pt; text-align: justify; line-height: 1.45; }
-      ul { margin-top: 0; margin-bottom: 0; padding-left: 15pt; }
-      li { margin-bottom: 3pt; text-align: justify; line-height: 1.45; }
-      table { border-collapse: collapse; width: 100%; margin-bottom: 15pt; font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.45; }
-      td { padding: 6pt; vertical-align: top; word-wrap: break-word; text-align: justify; font-family: Arial, Helvetica, sans-serif; }
-      .weekly-plan-page { border: none !important; box-shadow: none !important; margin-bottom: 0 !important; padding: 0 !important; background: transparent !important; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
+      body { font-family: Cambria, 'Cambria Math', Georgia, serif; background-color: #f1f5f9; margin: 0; padding: 32px; display: flex; justify-content: center; color: #000000; }
+      .plano-page { background: white; width: 100%; max-width: 21cm; padding: ${pad}; box-shadow: 0 10px 25px rgba(0,0,0,0.1); font-size: 11pt; color: black; line-height: 1.35; }
+      table { border-collapse: collapse; width: 100%; font-family: Cambria, 'Cambria Math', Georgia, serif; }
+      table[style*="border: none"] td, table[style*="border:none"] td { border: none !important; }
+      .weekly-plan-page { border: none !important; box-shadow: none !important; margin-bottom: 18pt !important; padding: 0 !important; background: transparent !important; max-width: 100% !important; }
       .no-print { display: none !important; }
     `
     : `
-      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-      body { font-family: Cambria, 'Cambria Math', Georgia, serif; background-color: #f1f5f9; margin: 0; padding: 40px; display: flex; justify-content: center; }
-      .plano-page { background: white; width: 100%; max-width: 1100px; padding: 1.27cm; box-shadow: 0 10px 25px rgba(0,0,0,0.1); box-sizing: border-box; font-size: 12pt; color: black; line-height: 1.15; }
-      p { margin-top: 0; margin-bottom: 6pt; text-align: justify; line-height: 1.15; }
-      ul { margin-top: 0; margin-bottom: 0; padding-left: 15pt; }
-      li { margin-bottom: 3pt; text-align: justify; line-height: 1.15; }
-      table { table-layout: fixed; border-collapse: collapse; width: 100%; margin-bottom: 15pt; font-family: Cambria, 'Cambria Math', Georgia, serif; font-size: 12pt; line-height: 1.15; }
-      td { border: 1pt solid black; padding: 5pt; vertical-align: top; word-wrap: break-word; text-align: justify; font-family: Cambria, 'Cambria Math', Georgia, serif; font-size: 12pt; line-height: 1.15; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
+      body { font-family: Cambria, 'Cambria Math', Georgia, serif; background-color: #f1f5f9; margin: 0; padding: 32px; display: flex; justify-content: center; color: #000000; }
+      .plano-page { background: white; width: 100%; max-width: 21cm; padding: ${pad}; box-shadow: 0 10px 25px rgba(0,0,0,0.1); font-size: 11pt; color: black; line-height: 1.2; }
+      table { border-collapse: collapse; width: 100%; font-family: Cambria, 'Cambria Math', Georgia, serif; }
+      table[style*="border: none"] td, table[style*="border:none"] td { border: none !important; }
       .no-print { display: none !important; }
     `;
 
@@ -74,7 +110,7 @@ export function buildStandaloneHtmlDocument(
     ${dynamicStyle}
     @page { size: A4 portrait; margin: 0; }
     @media print {
-      body { background: white; margin: 0; padding: 1.27cm; display: block; }
+      body { background: white; margin: 0; padding: ${pad}; display: block; }
       .plano-page { box-shadow: none; max-width: 100%; padding: 0; }
     }
   </style>
@@ -93,30 +129,23 @@ export function buildPrintIframeHtml(
   marginSettings: MarginSettings
 ): string {
   const isEfape = planFormat === 'ava-efape';
+  const pad = `${marginSettings.top}cm ${marginSettings.right}cm ${marginSettings.bottom}cm ${marginSettings.left}cm`;
   const dynamicStyle = isEfape
     ? `
-      @page { size: A4 landscape; margin: 0; }
-      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-      html, body { font-family: Cambria, 'Cambria Math', Georgia, serif; color: black; line-height: 1.35; font-size: 11pt; margin: 0; padding: ${marginSettings.top}cm ${marginSettings.right}cm ${marginSettings.bottom}cm ${marginSettings.left}cm; background: white; }
-      p, td, li, span { font-size: 11pt !important; font-weight: normal !important; margin-top: 0; margin-bottom: 6pt; text-align: justify; line-height: 1.35; }
-      strong, b, th, h1, h2, h3, h4 { font-size: 12pt !important; font-weight: bold !important; }
-      ul { margin-top: 0; margin-bottom: 0; padding-left: 15pt; }
-      li { margin-bottom: 3pt; text-align: justify; line-height: 1.35; }
-      table { table-layout: fixed !important; border-collapse: collapse !important; width: 100% !important; margin-bottom: 12pt !important; page-break-inside: avoid; font-family: Cambria, 'Cambria Math', Georgia, serif !important; font-size: 11pt !important; line-height: 1.35 !important; border: 1px solid black !important; }
-      td { border: 1pt solid black !important; padding: 5pt !important; vertical-align: top !important; word-wrap: break-word !important; overflow-wrap: break-word !important; word-break: break-word !important; text-align: justify !important; font-family: Cambria, 'Cambria Math', Georgia, serif !important; }
+      @page { size: A4 portrait; margin: 0; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
+      html, body { font-family: Cambria, 'Cambria Math', Georgia, serif; color: black; line-height: 1.35; font-size: 11pt; margin: 0; padding: ${pad}; background: white; }
+      table { border-collapse: collapse; width: 100%; font-family: Cambria, 'Cambria Math', Georgia, serif; }
+      table[style*="border: none"] td, table[style*="border:none"] td { border: none !important; }
       .weekly-plan-page { border: none !important; box-shadow: none !important; margin-bottom: 0 !important; padding: 0 !important; background: transparent !important; max-width: 100% !important; }
       .no-print { display: none !important; }
     `
     : `
-      @page { size: A4 landscape; margin: 0; }
-      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-      html, body { font-family: Cambria, 'Cambria Math', Georgia, serif; color: black; line-height: 1.2; font-size: 11pt; margin: 0; padding: ${marginSettings.top}cm ${marginSettings.right}cm ${marginSettings.bottom}cm ${marginSettings.left}cm; background: white; }
-      p, td, li, span { font-size: 11pt !important; font-weight: normal !important; margin-top: 0; margin-bottom: 6pt; text-align: justify; line-height: 1.2; }
-      strong, b, th, h1, h2, h3, h4 { font-size: 12pt !important; font-weight: bold !important; }
-      ul { margin-top: 0; margin-bottom: 0; padding-left: 15pt; }
-      li { margin-bottom: 3pt; text-align: justify; line-height: 1.2; }
-      table { table-layout: fixed !important; border-collapse: collapse !important; width: 100% !important; margin-bottom: 12pt !important; page-break-inside: avoid; font-family: Cambria, 'Cambria Math', Georgia, serif !important; font-size: 11pt !important; line-height: 1.2 !important; border: 1px solid black !important; }
-      td { border: 1pt solid black !important; padding: 5pt !important; vertical-align: top !important; word-wrap: break-word !important; overflow-wrap: break-word !important; word-break: break-word !important; text-align: justify !important; font-family: Cambria, 'Cambria Math', Georgia, serif !important; font-size: 11pt !important; line-height: 1.2 !important; }
+      @page { size: A4 portrait; margin: 0; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
+      html, body { font-family: Cambria, 'Cambria Math', Georgia, serif; color: black; line-height: 1.2; font-size: 11pt; margin: 0; padding: ${pad}; background: white; }
+      table { border-collapse: collapse; width: 100%; font-family: Cambria, 'Cambria Math', Georgia, serif; }
+      table[style*="border: none"] td, table[style*="border:none"] td { border: none !important; }
       .no-print { display: none !important; }
     `;
 
@@ -133,101 +162,34 @@ export function buildPrintIframeHtml(
 
 export async function copyLockedTablesForGoogleDocs(
   generatedDocHtml: string,
-  marginSettings: MarginSettings
+  marginSettings: MarginSettings,
+  planFormat?: PlanFormat
 ): Promise<void> {
   const cleanHtml = sanitizeHtmlForExport(generatedDocHtml);
-  const parsedDoc = new DOMParser().parseFromString(cleanHtml, 'text/html');
-  const allTables = Array.from(parsedDoc.body.querySelectorAll('table'));
+  const isEfape = planFormat === 'ava-efape';
+  const pad = `${marginSettings.top}cm ${marginSettings.right}cm ${marginSettings.bottom}cm ${marginSettings.left}cm`;
 
-  const headerTableIndex = allTables.findIndex((t) =>
-    t.textContent?.toLowerCase().includes('plano de aula semanal')
-  );
-
-  let targetTables: HTMLTableElement[] = [];
-  if (headerTableIndex !== -1) {
-    targetTables = allTables.slice(headerTableIndex + 1).filter((t) => {
-      const txt = t.textContent?.toLowerCase() || '';
-      return !txt.includes('referências') && !txt.includes('bloom, b. s.');
-    }) as HTMLTableElement[];
-  } else {
-    const allElements = Array.from(parsedDoc.body.querySelectorAll('*'));
-    const headerElem = allElements.find(
-      (el) => el.children.length === 0 && el.textContent?.toLowerCase().includes('plano de aula semanal')
-    );
-    if (headerElem) {
-      targetTables = allTables.filter(
-        (t) =>
-          (headerElem.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-          !t.textContent?.toLowerCase().includes('referências')
-      ) as HTMLTableElement[];
-    }
-  }
-
-  if (targetTables.length === 0) {
-    targetTables = allTables;
-  }
-
-  const tablesContainer = document.createElement('div');
-  targetTables.forEach((t) => {
-    const cloned = document.importNode(t, true) as HTMLTableElement;
-    cloned.setAttribute(
-      'style',
-      'table-layout: fixed !important; mso-table-layout-alt: fixed !important; border-collapse: collapse !important; width: 100% !important; margin-top: 0pt !important; margin-bottom: 12pt !important; padding: 0pt !important; border: 1px solid #000000 !important; mso-table-lspace: 0pt !important; mso-table-rspace: 0pt !important; mso-padding-alt: 0pt 0pt 0pt 0pt !important;'
-    );
-    cloned.setAttribute('width', '100%');
-    cloned.setAttribute('border', '1');
-    cloned.setAttribute('cellpadding', '0');
-    cloned.setAttribute('cellspacing', '0');
-
-    cloned.querySelectorAll('p, div, li, span').forEach((el) => {
-      const htmlEl = el as HTMLElement;
-      htmlEl.style.marginTop = '0pt';
-      htmlEl.style.marginBottom = '0pt';
-      htmlEl.style.paddingLeft = '0pt';
-      htmlEl.style.paddingRight = '0pt';
-      htmlEl.style.textIndent = '0pt';
-      htmlEl.style.lineHeight = '1.0';
-      htmlEl.style.fontFamily = "Calibri, 'Segoe UI', Arial, sans-serif";
-      htmlEl.style.fontSize = '11pt';
-    });
-
-    cloned.querySelectorAll('th, td').forEach((cell) => {
-      const htmlCell = cell as HTMLElement;
-      htmlCell.style.border = '1px solid #000000';
-      htmlCell.style.padding = '4px 6px';
-      htmlCell.style.fontFamily = "Calibri, 'Segoe UI', Arial, sans-serif";
-      htmlCell.style.fontSize = '11pt';
-      htmlCell.style.wordBreak = 'break-word';
-      htmlCell.style.overflowWrap = 'break-word';
-      htmlCell.style.wordWrap = 'break-word';
-      htmlCell.style.marginTop = '0pt';
-      htmlCell.style.marginBottom = '0pt';
-    });
-
-    tablesContainer.appendChild(cloned);
-  });
-
-  const tablesCleanHtml = tablesContainer.innerHTML.replace(/>\s+</g, '><').trim();
   const lockedDocumentHtml = `<!DOCTYPE html>
 <html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="utf-8">
 <style>
-  @page WordSection1 { size: 29.7cm 21.0cm; mso-page-orientation: landscape; margin: ${marginSettings.top}cm ${marginSettings.right}cm ${marginSettings.bottom}cm ${marginSettings.left}cm; mso-header-margin: 35.4pt; mso-footer-margin: 35.4pt; }
+  @page WordSection1 { size: 21.0cm 29.7cm; mso-page-orientation: portrait; margin: ${pad}; mso-header-margin: 35.4pt; mso-footer-margin: 35.4pt; }
   div.WordSection1 { page: WordSection1; }
-  body, p, div, li, span, td { font-family: Cambria, 'Cambria Math', Georgia, serif !important; font-size: 11pt !important; font-weight: normal !important; line-height: 1.15 !important; color: #000000; margin-top: 0pt !important; margin-bottom: 0pt !important; }
-  strong, b, th, thead td, .tableHeader, h1, h2, h3, h4 { font-family: Cambria, 'Cambria Math', Georgia, serif !important; font-size: 12pt !important; font-weight: bold !important; }
-  table { table-layout: fixed !important; border-collapse: collapse !important; width: 100% !important; margin-bottom: 12pt !important; border: 1px solid #000000 !important; }
-  th, thead td, .tableHeader { font-family: Cambria, 'Cambria Math', Georgia, serif !important; font-size: 12pt !important; font-weight: bold !important; color: #FFFFFF !important; background-color: #4472C4 !important; text-align: center !important; border: 1px solid #000000 !important; padding: 4px 6px !important; }
-  td, .tableCell { font-family: Cambria, 'Cambria Math', Georgia, serif !important; font-size: 11pt !important; color: #000000 !important; border: 1px solid #000000 !important; padding: 4px 6px !important; vertical-align: top !important; word-wrap: break-word !important; }
+  body { font-family: Cambria, 'Cambria Math', Georgia, serif; font-size: 11pt; line-height: ${isEfape ? '1.35' : '1.2'}; color: #000000; background: #ffffff; }
+  table { border-collapse: collapse; width: 100%; font-family: Cambria, 'Cambria Math', Georgia, serif; }
+  table[style*="border: none"] td, table[style*="border:none"] td { border: none !important; }
+  .weekly-plan-page { border: none !important; box-shadow: none !important; padding: 0 !important; background: transparent !important; }
+  .no-print { display: none !important; }
 </style>
 </head>
 <body>
-<div class="WordSection1">${tablesCleanHtml}</div>
+<div class="WordSection1">${cleanHtml}</div>
 </body>
 </html>`;
 
-  const plainText = tablesContainer.textContent || '';
+  const parsedDoc = new DOMParser().parseFromString(cleanHtml, 'text/html');
+  const plainText = parsedDoc.body?.textContent || '';
   if (navigator.clipboard && window.ClipboardItem) {
     const htmlBlob = new Blob([lockedDocumentHtml], { type: 'text/html' });
     const textBlob = new Blob([plainText], { type: 'text/plain' });
@@ -250,6 +212,7 @@ export async function copyLockedTablesForGoogleDocs(
 
 export async function downloadPlanDocument(options: {
   escola: string;
+  diretoria?: string;
   docente: string;
   segmento: string;
   componente: string;
@@ -266,18 +229,43 @@ export async function downloadPlanDocument(options: {
   const year = options.academicYear || '2026';
   try {
     const docxBlob = await documentEngine.generateNativeDocxBlob(options);
-    triggerFileDownload(docxBlob, `Plano_Ensino_${year}_${options.format}.docx`);
+    triggerFileDownload(
+      docxBlob,
+      buildPlanExportFileName(
+        {
+          academicYear: year,
+          format: options.format,
+          componente: options.componente,
+          serie: options.serie,
+          bimestre: options.bimestre,
+        },
+        'docx'
+      )
+    );
     return 'docx';
   } catch (error) {
     console.error('[downloadPlanDocument] Fallback to legacy MSO DOC:', error);
     const legacyBlob = documentEngine.buildWordDownloadBlob(options);
-    triggerFileDownload(legacyBlob, `Plano_Ensino_${year}_${options.format}.doc`);
+    triggerFileDownload(
+      legacyBlob,
+      buildPlanExportFileName(
+        {
+          academicYear: year,
+          format: options.format,
+          componente: options.componente,
+          serie: options.serie,
+          bimestre: options.bimestre,
+        },
+        'doc'
+      )
+    );
     return 'doc';
   }
 }
 
 export async function downloadPlanPdf(options: {
   escola: string;
+  diretoria?: string;
   docente: string;
   segmento: string;
   componente: string;

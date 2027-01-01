@@ -1339,7 +1339,7 @@ export function VisualTemplateCanvas({
             type="text"
             value={saveLabel}
             onChange={(e) => setSaveLabel(e.target.value)}
-            placeholder="Ex: Plano Semanal E.E. Modelo"
+            placeholder="Ex: Plano Semanal Personalizado"
             className="ui-input flex-1 min-w-[200px]"
             autoFocus
           />

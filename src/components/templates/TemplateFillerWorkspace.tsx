@@ -1565,7 +1565,7 @@ export function TemplateFillerWorkspace({
                       type="text"
                       value={schoolName}
                       onChange={(e) => setSchoolName(e.target.value)}
-                      placeholder="Ex: E.E. Prof. João"
+                      placeholder="Digite o nome da escola"
                       className="ui-input"
                     />
                   </div>
