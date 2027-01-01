@@ -177,7 +177,7 @@ describe('2026 vs 2027 Academic Calendar and Curriculum Isolation', () => {
     expect(ctx.scalars.periodo_letivo).toContain('06/07');
   });
 
-  it('registers all 16 official 2027 FGB datasets with exact lesson counts and zero overlap with 2026', () => {
+  it('registers all 20 official 2027 FGB datasets with exact lesson counts and zero overlap with 2026', () => {
     const ef2027 = getOfficialCurriculumData('ENSINO FUNDAMENTAL ANOS FINAIS', 'FGB', '2027');
     const em2027 = getOfficialCurriculumData('ENSINO MÉDIO', 'FGB', '2027');
 
@@ -190,6 +190,8 @@ describe('2026 vs 2027 Academic Calendar and Curriculum Isolation', () => {
     expect(countBySubject(ef2027, 'Geografia')).toBe(230);
     expect(countBySubject(ef2027, 'História')).toBe(230);
     expect(countBySubject(ef2027, 'Educação Física')).toBe(224);
+    expect(countBySubject(ef2027, 'Arte')).toBe(138);
+    expect(countBySubject(ef2027, 'Língua Inglesa')).toBe(184);
 
     expect(countBySubject(em2027, 'Matemática')).toBe(280);
     expect(countBySubject(em2027, 'Língua Portuguesa')).toBe(276);
@@ -201,6 +203,8 @@ describe('2026 vs 2027 Academic Calendar and Curriculum Isolation', () => {
     expect(countBySubject(em2027, 'Arte')).toBe(46);
     expect(countBySubject(em2027, 'Filosofia')).toBe(46);
     expect(countBySubject(em2027, 'Sociologia')).toBe(46);
+    expect(countBySubject(em2027, 'História')).toBe(138);
+    expect(countBySubject(em2027, 'Geografia')).toBe(92);
 
     const ids2026 = new Set(getCombinedCurriculumDataByYear('2026').map((i) => i.id));
     const ids2027 = new Set(getCombinedCurriculumDataByYear('2027').map((i) => i.id));
@@ -208,11 +212,11 @@ describe('2026 vs 2027 Academic Calendar and Curriculum Isolation', () => {
     expect(overlap).toHaveLength(0);
   });
 
-  it('never falls back to 2026 data for missing 2027 subjects or non-FGB categories', () => {
-    expect(hasOfficial2027SubjectData('ENSINO FUNDAMENTAL ANOS FINAIS', 'FGB', 'Língua Inglesa')).toBe(false);
-    expect(hasOfficial2027SubjectData('ENSINO FUNDAMENTAL ANOS FINAIS', 'FGB', 'Arte')).toBe(false);
-    expect(hasOfficial2027SubjectData('ENSINO MÉDIO', 'FGB', 'História')).toBe(false);
-    expect(hasOfficial2027SubjectData('ENSINO MÉDIO', 'FGB', 'Geografia')).toBe(false);
+  it('has all 20 FGB subjects in 2027 and never falls back to 2026 for non-FGB categories', () => {
+    expect(hasOfficial2027SubjectData('ENSINO FUNDAMENTAL ANOS FINAIS', 'FGB', 'Língua Inglesa')).toBe(true);
+    expect(hasOfficial2027SubjectData('ENSINO FUNDAMENTAL ANOS FINAIS', 'FGB', 'Arte')).toBe(true);
+    expect(hasOfficial2027SubjectData('ENSINO MÉDIO', 'FGB', 'História')).toBe(true);
+    expect(hasOfficial2027SubjectData('ENSINO MÉDIO', 'FGB', 'Geografia')).toBe(true);
 
     expect(getOfficialCurriculumData('ENSINO FUNDAMENTAL ANOS FINAIS', 'DIVERSIFICADA', '2027')).toHaveLength(0);
     expect(getOfficialCurriculumData('ENSINO MÉDIO', 'DIVERSIFICADA', '2027')).toHaveLength(0);
@@ -235,6 +239,15 @@ describe('2026 vs 2027 Academic Calendar and Curriculum Isolation', () => {
     expect(getAvailableGradesForOfficialSubject('ENSINO MÉDIO', 'FGB', 'Química', '2027')).toEqual([
       '1ª Série',
       '2ª Série',
+    ]);
+    expect(getAvailableGradesForOfficialSubject('ENSINO MÉDIO', 'FGB', 'Geografia', '2027')).toEqual([
+      '1ª Série',
+      '2ª Série',
+    ]);
+    expect(getAvailableGradesForOfficialSubject('ENSINO MÉDIO', 'FGB', 'História', '2027')).toEqual([
+      '1ª Série',
+      '2ª Série',
+      '3ª Série',
     ]);
   });
 });

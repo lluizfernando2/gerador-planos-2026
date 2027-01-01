@@ -1,5 +1,5 @@
-import React from 'react';
-import { Inbox, Loader2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Inbox, Loader2, Sparkles } from 'lucide-react';
 import {
   FUNDAMENTAL_DIVERSIFICADA_SUBJECTS,
   FUNDAMENTAL_FGB_SUBJECTS,
@@ -12,6 +12,10 @@ import {
   getAvailableGradesForOfficialSubject,
   hasOfficial2027SubjectData,
 } from '../../features/curriculum/curriculumMappers';
+import {
+  getFarolEvaluatedLessonsMap,
+  getFarolPaulistaBimester,
+} from '../../features/curriculum/farolPaulistaService';
 import { getWeeksForBimestre } from '../../lib/documentGenerator';
 import { AcademicYear, CurriculumItem } from '../../types';
 
@@ -52,6 +56,18 @@ export function AvailableLessonsPanel({
   onSwitchTo2026,
   onSwitchToUpload,
 }: AvailableLessonsPanelProps) {
+  const [showFarol, setShowFarol] = useState(false);
+
+  const farolBimester = useMemo(() => {
+    if (dataSource !== 'oficial' || academicYear !== '2027' || !planGrade) return undefined;
+    return getFarolPaulistaBimester(planSubject, planGrade, planBimester);
+  }, [dataSource, academicYear, planSubject, planGrade, planBimester]);
+
+  const farolLessonsMap = useMemo(() => {
+    if (!farolBimester || !planGrade) return new Map<number, Array<{ aeCodigo: string; descricao: string }>>();
+    return getFarolEvaluatedLessonsMap(planSubject, planGrade, planBimester);
+  }, [farolBimester, planSubject, planGrade, planBimester]);
+
   const isConstruction =
     dataSource === 'oficial' &&
     ((selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS' &&
@@ -181,11 +197,68 @@ export function AvailableLessonsPanel({
         </div>
       </div>
 
+      {farolBimester && (
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowFarol((prev) => !prev)}
+            className="w-full px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-inset)] transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink-primary)] min-w-0">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-solid)] shrink-0" />
+              <span className="truncate">
+                Farol da Prova Paulista &middot; {farolBimester.totalQuestoes} questões
+              </span>
+            </span>
+            {showFarol ? (
+              <ChevronUp className="h-3.5 w-3.5 text-[var(--ink-muted)] shrink-0" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-muted)] shrink-0" />
+            )}
+          </button>
+          {showFarol && (
+            <div className="px-3.5 pb-2.5 max-h-40 overflow-y-auto atelier-scroll space-y-2 text-[11px] border-t border-[var(--border-subtle)] pt-2">
+              {farolBimester.aprendizagens.map((ae) => (
+                <div key={ae.codigo} className="space-y-0.5">
+                  <div className="font-semibold text-[var(--ink-primary)] flex items-center justify-between gap-2">
+                    <span>
+                      {ae.codigo} &middot; {ae.questoes} quest.
+                    </span>
+                    {ae.habilidadesPrioritarias && ae.habilidadesPrioritarias.length > 0 && (
+                      <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                        {ae.habilidadesPrioritarias.join(', ')}
+                      </span>
+                    )}
+                  </div>
+                  <ul className="space-y-0.5 text-[var(--ink-secondary)] pl-2 border-l border-[var(--border-subtle)]">
+                    {ae.conteudosAvaliados.map((c, idx) => (
+                      <li key={idx} className="leading-snug">
+                        {c.descricao}{' '}
+                        {c.aulas && (
+                          <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                            (Aulas: {c.aulas})
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="overflow-y-auto atelier-scroll divide-y divide-[var(--border-subtle)] flex-1 bg-[var(--bg-card)]">
         {lessons.length > 0 ? (
           lessons.map((lesson) => {
             const key = dataSource === 'oficial' ? `oficial|${lesson.id}` : `upload|${planSubject}|${lesson.rowIdx}`;
             const isChecked = selectedPlanLessons.has(key);
+            const lessonNum = parseInt(String(lesson.aula || '').replace(/\D/g, ''), 10);
+            const farolHits = Number.isFinite(lessonNum) ? farolLessonsMap.get(lessonNum) : undefined;
+            const farolTitle = farolHits
+              ? farolHits.map((h) => `${h.aeCodigo}: ${h.descricao}`).join(' | ')
+              : undefined;
             return (
               <div
                 key={key}
@@ -202,12 +275,20 @@ export function AvailableLessonsPanel({
                   onChange={() => {}}
                   className="mt-0.5 rounded border-[var(--border-strong)] cursor-pointer shrink-0"
                 />
-                <div className="min-w-0 space-y-0.5">
-                  <div className="font-medium text-[var(--ink-primary)] flex items-center gap-1.5">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="font-medium text-[var(--ink-primary)] flex items-center gap-1.5 flex-wrap">
                     <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 bg-[var(--bg-inset)] text-[var(--ink-secondary)] rounded shrink-0 tabular-nums border border-[var(--border-subtle)]">
                       {lesson.aula}
                     </span>
-                    <span className="line-clamp-1">{lesson.titulo}</span>
+                    <span className="line-clamp-1 flex-1 min-w-0">{lesson.titulo}</span>
+                    {farolHits && farolHits.length > 0 && (
+                      <span
+                        title={farolTitle}
+                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-ink,var(--ink-primary))] border border-[var(--border-subtle)] shrink-0"
+                      >
+                        Prova Paulista
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-[var(--ink-muted)] line-clamp-1">
                     {lesson.conteudo}

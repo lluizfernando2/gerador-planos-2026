@@ -58,3 +58,27 @@ export interface MarginSettings {
   right: number;
 }
 
+export interface FarolConteudoAvaliado {
+  descricao: string;
+  aulas: string;
+  aulasNumeros: number[];
+}
+
+export interface FarolAprendizagemItem {
+  codigo: string;
+  questoes: number;
+  descricao: string;
+  habilidadesPrioritarias?: string[];
+  conteudosAvaliados: FarolConteudoAvaliado[];
+}
+
+export interface FarolPaulistaBimester {
+  id: string;
+  disciplina: string;
+  segmento: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO';
+  ano: string;
+  bimestre: string;
+  anoLetivo: AcademicYear;
+  totalQuestoes: number;
+  aprendizagens: FarolAprendizagemItem[];
+}

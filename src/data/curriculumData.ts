@@ -16,6 +16,10 @@ import { arteEM2027Data } from './arteEM2027Data';
 import { educacaoFisicaEM2027Data } from './educacaoFisicaEM2027Data';
 import { filosofiaEM2027Data } from './filosofiaEM2027Data';
 import { sociologiaEM2027Data } from './sociologiaEM2027Data';
+import { historiaEM2027Data } from './historiaEM2027Data';
+import { geografiaEM2027Data } from './geografiaEM2027Data';
+import { arteEF2027Data } from './arteEF2027Data';
+import { inglesEF2027Data } from './inglesEF2027Data';
 import {
   topicsLP6_1, topicsLP6_2, topicsLP6_3, topicsLP6_4,
   topicsLP7_1, topicsLP7_2, topicsLP7_3, topicsLP7_4,
@@ -436,6 +440,10 @@ export const curriculumData2027: CurriculumItem[] = [
   ...educacaoFisicaEM2027Data,
   ...filosofiaEM2027Data,
   ...sociologiaEM2027Data,
+  ...historiaEM2027Data,
+  ...geografiaEM2027Data,
+  ...arteEF2027Data,
+  ...inglesEF2027Data,
 ].map(item => ({ ...item, anoLetivo: '2027' as const }));
 
 export function getCurriculumDataByYear(year: AcademicYear = '2027'): CurriculumItem[] {
