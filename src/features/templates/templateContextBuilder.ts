@@ -1,4 +1,5 @@
 import { AcademicYear, CurriculumItem } from '../../types';
+import { analyzeLessonPriority } from '../curriculum/prioritySkills';
 import { normalizeBimester, normalizeFilter } from '../curriculum/subjectCatalog';
 import { generateBimesterPlan } from '../planning/planGenerator';
 import {
@@ -256,6 +257,40 @@ export function detectScalarFieldFromLabel(rawText: string): TemplateScalarKey |
   return null;
 }
 
+/**
+ * Detects form-style labels that should receive a consolidated curriculum summary
+ * (e.g. "Habilidades:" or "Objetos de conhecimento") when they appear outside a
+ * repeating schedule table. Used by the visual page view auto-detection.
+ */
+export function detectSummaryFieldFromLabel(rawText: string): TemplateScalarKey | null {
+  const raw = String(rawText || '').trim();
+  if (!raw || raw.includes('{{')) return null;
+  const norm = normalizeLookupText(raw.replace(/:\s*$/, ''));
+  if (!norm || norm.length > 48) return null;
+
+  if (/\b(conteudo|conteudos|objeto de conhecimento|objetos de conhecimento|conteudos programaticos)\b/.test(norm)) {
+    return 'resumo_conteudos';
+  }
+  if (
+    /\b(habilidade|habilidades|aprendizagem essencial|aprendizagens essenciais|competencia|competencias)\b/.test(norm)
+  ) {
+    return 'resumo_habilidades';
+  }
+  if (/\b(objetivo|objetivos|objetivos de aprendizagem|objetivos gerais)\b/.test(norm)) return 'resumo_objetivos';
+  if (/\b(estrategia|estrategias|metodologia|metodologias|procedimento|procedimentos|recursos didaticos)\b/.test(norm)) {
+    return 'resumo_estrategias';
+  }
+  if (/\b(avaliacao|avaliacoes|instrumentos de avaliacao|criterios de avaliacao)\b/.test(norm)) {
+    return 'resumo_avaliacoes';
+  }
+  return null;
+}
+
+/** Combined label detector: identification fields first, then curriculum summaries. */
+export function detectAnyFieldFromLabel(rawText: string): TemplateScalarKey | null {
+  return detectScalarFieldFromLabel(rawText) || detectSummaryFieldFromLabel(rawText);
+}
+
 export function detectColumnKeyFromHeader(rawHeader: string): TemplateColumnKey | null {
   const raw = String(rawHeader || '').trim();
   if (!raw || raw.includes('{{') || raw.includes(':')) return null;
@@ -355,7 +390,7 @@ export const COLUMN_FIELD_LABELS: Record<TemplateColumnKey, string> = {
 
 export const TEMPLATE_TAG_CATALOG: TagGuideEntry[] = [
   // Identificação
-  { tag: '{{escola}}', label: 'Escola', description: 'Nome da Unidade Escolar informada nos filtros.', category: 'identificacao', example: 'E.E. Prof. João da Silva' },
+  { tag: '{{escola}}', label: 'Escola', description: 'Nome da Unidade Escolar informada nos filtros.', category: 'identificacao', example: 'Nome da Escola informada pelo docente' },
   { tag: '{{docente}}', label: 'Docente', description: 'Nome completo do(a) professor(a).', category: 'identificacao', example: 'Prof. Maria Oliveira' },
   { tag: '{{disciplina}}', label: 'Disciplina', description: 'Componente curricular selecionado.', category: 'identificacao', example: 'Matemática' },
   { tag: '{{serie}}', label: 'Ano / Série', description: 'Ano do Fundamental ou Série do Ensino Médio.', category: 'identificacao', example: '6º Ano' },
@@ -496,7 +531,10 @@ export interface BuildTemplateContextParams {
 function buildLessonRows(
   selectedLessonItems: CurriculumItem[],
   weeks: TemplateWeekRow[],
-  includeSkillCodes: boolean
+  includeSkillCodes: boolean,
+  segment: string,
+  subject: string,
+  highlightPrioritySkills = true
 ): TemplateLessonRow[] {
   const weeksCount = weeks.length;
   return selectedLessonItems.map((lesson, idx) => {
@@ -521,7 +559,13 @@ function buildLessonRows(
       }, [])
       .join(' - ');
 
-    const habilidades = includeSkillCodes ? rawSkill : stripSkillCodes(rawSkill);
+    let habilidades = includeSkillCodes ? rawSkill : stripSkillCodes(rawSkill);
+    if (highlightPrioritySkills) {
+      const priority = analyzeLessonPriority(lesson, segment, subject);
+      if (priority && !/priorit[aá]ria\s+(?:saresp|prov[aã]o\s+paulista)/i.test(habilidades)) {
+        habilidades = `[Prioritária ${priority.exam}] ${habilidades}`.trim();
+      }
+    }
     const objetivos = String(lesson.objetivos || '').trim() || `Compreender e aplicar os conceitos de ${titulo}.`;
     const resolvedWeekIdx = Math.min(
       Math.max(0, weeksCount - 1),
@@ -563,6 +607,7 @@ function mapGeneratedWeeks(
     acoes_bloom: string;
     estrategia: string;
     avaliacao: string;
+    prioritySummary?: { exam: string; codes: string[]; lessonCount: number } | null;
   }>,
   options: TemplateFillOptions
 ): TemplateWeekRow[] {
@@ -573,6 +618,8 @@ function mapGeneratedWeeks(
     }
     return clean || 'Não se aplica';
   };
+
+  const highlightEnabled = options.highlightPrioritySkills !== false;
 
   return fullWeeks.map((week) => {
     let conteudosText = formatField(week.conteudos, false);
@@ -589,12 +636,23 @@ function mapGeneratedWeeks(
       avaliacaoText = avaliacaoText.replace(/Atividade Verificadora de Aprendizagem com /i, 'Avaliação formativa com ');
     }
 
+    let habilidadesText = formatField(week.ae, true);
+    if (!highlightEnabled) {
+      habilidadesText = habilidadesText.replace(/★\s*Prioritária\s+(?:SARESP|Provão Paulista)\s*/gi, '');
+    } else if (
+      week.prioritySummary &&
+      week.prioritySummary.lessonCount > 0 &&
+      !/priorit[aá]ria\s+(?:saresp|prov[aã]o\s+paulista)/i.test(habilidadesText)
+    ) {
+      habilidadesText = `[Prioritária ${week.prioritySummary.exam}] ${habilidadesText}`;
+    }
+
     return {
       semana: `Semana ${week.semana}`,
       periodo: week.periodo || '',
       aulas: week.aulas_escopo || 'Não se aplica',
       conteudos: conteudosText,
-      habilidades: formatField(week.ae, true),
+      habilidades: habilidadesText,
       objetivos: formatField(week.acoes_bloom, false),
       estrategia: htmlToStructuredPlainText(week.estrategia, 'plain') || 'Não se aplica',
       avaliacao: avaliacaoText || 'Formativa',
@@ -653,10 +711,28 @@ function compileSingleBimesterData(params: BuildTemplateContextParams, targetBim
     avaliacoesDate: params.avaliacoesDate,
     sarespDate: params.sarespDate,
     academicYear: params.academicYear || '2026',
+    displayOptions: {
+      highlightPrioritySkills: params.options.highlightPrioritySkills !== false,
+      includeSkillCodes: params.options.includeSkillCodes,
+      useTopicMarkersAndNumbering: false,
+      includeVerificationActivities: params.options.includeVerificationActivities,
+      showBloomReference: false,
+      showStrategiesLegend: false,
+      showCalendarDates: false,
+      showReferences: false,
+      showProvaPaulistaFarol: false,
+    },
   });
 
   const weeks = mapGeneratedWeeks(fullWeeks, params.options);
-  const aulas = buildLessonRows(lessonItems, weeks, params.options.includeSkillCodes);
+  const aulas = buildLessonRows(
+    lessonItems,
+    weeks,
+    params.options.includeSkillCodes,
+    params.selectedSegment,
+    params.planSubject,
+    params.options.highlightPrioritySkills !== false
+  );
   return { weeks, aulas };
 }
 
@@ -761,21 +837,41 @@ export function buildTemplatePlanContext(params: BuildTemplateContextParams): Te
   })();
 
   const prefix = options.listStyle === 'bullets' ? '• ' : '';
-  const uniqueSummaryContents = Array.from(new Set(aulas.map((a) => a.titulo).filter(Boolean))).map(
-    (t) => `${prefix}${t}`
+  const normalizeSummaryItem = (raw: string): string => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    if (!prefix) return trimmed;
+    const withoutLeadingBullet = trimmed.replace(/^(?:[•\u2022*]\s*)+/, '').trim();
+    return withoutLeadingBullet ? `${prefix}${withoutLeadingBullet}` : '';
+  };
+
+  const uniqueSummaryContents = Array.from(
+    new Set(aulas.map((a) => normalizeSummaryItem(a.titulo)).filter(Boolean))
   );
-  const uniqueSummarySkills = Array.from(new Set(aulas.map((a) => a.habilidades).filter(Boolean))).map(
-    (s) => `${prefix}${s}`
+  const uniqueSummarySkills = Array.from(
+    new Set(aulas.map((a) => normalizeSummaryItem(a.habilidades)).filter(Boolean))
   );
-  const uniqueSummaryObjectives = Array.from(new Set(aulas.map((a) => a.objetivos).filter(Boolean))).map(
-    (o) => `${prefix}${o}`
+  const uniqueSummaryObjectives = Array.from(
+    new Set(aulas.map((a) => normalizeSummaryItem(a.objetivos)).filter(Boolean))
   );
   const uniqueSummaryStrategies = Array.from(
-    new Set(semanas.map((w) => w.estrategia).filter((e) => e && e.toLowerCase() !== 'não se aplica'))
-  ).map((e) => `${prefix}${e}`);
+    new Set(
+      semanas
+        .map((w) => w.estrategia)
+        .filter((e) => e && e.toLowerCase() !== 'não se aplica')
+        .map((e) => normalizeSummaryItem(e))
+        .filter(Boolean)
+    )
+  );
   const uniqueSummaryEvaluations = Array.from(
-    new Set(semanas.map((w) => w.avaliacao).filter((e) => e && e.toLowerCase() !== 'não se aplica'))
-  ).map((e) => `${prefix}${e}`);
+    new Set(
+      semanas
+        .map((w) => w.avaliacao)
+        .filter((e) => e && e.toLowerCase() !== 'não se aplica')
+        .map((e) => normalizeSummaryItem(e))
+        .filter(Boolean)
+    )
+  );
 
   const resumoSemestral = semestres
     .map((row) => `${row.bimestre} (${row.periodo || row.semana}): ${row.aulas}`)
@@ -806,7 +902,7 @@ export function buildTemplatePlanContext(params: BuildTemplateContextParams): Te
       : 'Ensino Técnico Profissional';
 
   const scalars: Record<TemplateScalarKey, string> = {
-    escola: (schoolName || '').trim() || 'E.E. Unidade Escolar',
+    escola: (schoolName || '').trim(),
     docente: (docenteName || '').trim() || 'Docente Responsável',
     segmento: selectedSegment || 'ENSINO FUNDAMENTAL ANOS FINAIS',
     categoria: categoryLabel,

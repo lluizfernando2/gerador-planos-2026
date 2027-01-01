@@ -9,7 +9,7 @@ import {
   TemplateRowMode,
   TemplateScalarKey,
 } from './templateTypes';
-import { detectScalarFieldFromLabel, getRowFieldValue } from './templateContextBuilder';
+import { detectAnyFieldFromLabel, getRowFieldValue, interpolateInlineTags } from './templateContextBuilder';
 import { PLAN_PERIODICITY_META } from './planPeriodicityEngine';
 
 export type VisualInsertMode = 'smart' | 'replace' | 'append';
@@ -92,7 +92,20 @@ export interface VisualDocxTable {
   tableId: string; // e.g. "docx-table-0" or "docx-hdr-0-table-0"
   tableIndex: number;
   rows: VisualDocxRow[];
+  /** Grid column widths in points (from `w:tblGrid`), when available. */
+  colWidthsPt?: number[];
 }
+
+/** Physical page geometry of a Word document, in points (1pt = 1/72in). */
+export interface VisualDocxPageLayout {
+  widthPt: number;
+  heightPt: number;
+  marginTopPt: number;
+  marginRightPt: number;
+  marginBottomPt: number;
+  marginLeftPt: number;
+}
+
 
 export type VisualDocxBlock = VisualDocxParagraph | VisualDocxTable;
 
@@ -126,6 +139,8 @@ export interface VisualXlsxSheet {
   rowCount: number;
   colCount: number;
   rows: VisualXlsxCell[][];
+  /** Excel column character widths, 0-based index corresponding to columns 1..colCount. */
+  colWidths?: number[];
 }
 
 export interface VisualTemplateModel {
@@ -138,6 +153,7 @@ export interface VisualTemplateModel {
   docxHeaders?: VisualDocxSection[];
   docxBlocks?: VisualDocxBlock[];
   docxFooters?: VisualDocxSection[];
+  docxPageLayout?: VisualDocxPageLayout;
   xlsxSheets?: VisualXlsxSheet[];
   initialAutoMapping: VisualMappingState;
 }
@@ -247,10 +263,10 @@ export function getBlockColorClasses(category: BlockCategory): {
 } {
   if (category === 'identificacao') {
     return {
-      chip: 'bg-[#F1EFEA] dark:bg-zinc-800/90 text-[#1F1E1B] dark:text-zinc-100',
-      chipBorder: 'border-[#D5D0C5] dark:border-zinc-600',
-      dot: 'bg-[#57534E]',
-      ring: 'ring-[#57534E]',
+      chip: 'bg-[var(--bg-inset)] text-[var(--ink-primary)]',
+      chipBorder: 'border-[var(--border-strong)]',
+      dot: 'bg-[var(--ink-secondary)]',
+      ring: 'ring-[var(--ink-secondary)]',
     };
   }
   const meta = PLAN_PERIODICITY_META[category];
@@ -465,18 +481,45 @@ export function applySmartTextInsertion(
   if (colonIdx > 0 && colonIdx <= 48) {
     const labelPart = trimmed.slice(0, colonIdx).trim();
     const afterColon = trimmed.slice(colonIdx + 1).trim();
-    if (isPlaceholderOrBlank(afterColon) || detectScalarFieldFromLabel(labelPart) !== null) {
+    if (isPlaceholderOrBlank(afterColon) || detectAnyFieldFromLabel(labelPart) !== null) {
       return `${labelPart}: ${newValue}`;
     }
   }
 
-  // If the entire cell is a known short label without colon (e.g. "Escola" or "Docente")
-  if (trimmed.length <= 36 && detectScalarFieldFromLabel(trimmed) !== null) {
+  // If the entire cell is a known short label without colon (e.g. "Escola" or "Habilidades")
+  if (trimmed.length <= 36 && detectAnyFieldFromLabel(trimmed) !== null) {
     return `${trimmed}: ${newValue}`;
   }
 
   // Otherwise replace cleanly
   return newValue;
+}
+
+/**
+ * Resolves the final display/output text for a scalar-bound cell or paragraph.
+ * Multi-tag auto-detected cells (e.g. "{{total_aulas}} aulas | SARESP: {{data_saresp}}")
+ * are interpolated directly so values are not duplicated across every placeholder.
+ */
+export function resolveScalarCellText(
+  baseText: string,
+  binding: VisualScalarBinding,
+  context: TemplatePlanContext
+): string {
+  const tagMatches = baseText.match(/\{\{\s*[^}]+\s*\}\}/g) || [];
+  if (
+    binding.insertMode === 'smart' &&
+    binding.origin === 'auto' &&
+    !binding.prefix &&
+    !binding.suffix &&
+    tagMatches.length > 1
+  ) {
+    return interpolateInlineTags(baseText, context);
+  }
+  const scalarValue = resolveScalarBindingValue(binding, context);
+  if (!scalarValue) {
+    return interpolateInlineTags(baseText, context);
+  }
+  return interpolateInlineTags(applySmartTextInsertion(baseText, scalarValue, binding.insertMode), context);
 }
 
 export function computeTemplateFingerprint(fileType: TemplateFileType, signatureParts: string[]): string {

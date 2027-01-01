@@ -1,9 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Check, AlertCircle, Loader2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { AcademicYear, CurriculumItem, MarginSettings, PlanFormat, WeekPlan } from './types';
+import { Check, AlertCircle, AlertTriangle, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import {
+  AcademicYear,
+  CurriculumItem,
+  DEFAULT_PLAN_DISPLAY_OPTIONS,
+  MarginSettings,
+  PlanDisplayOptions,
+  PlanFormat,
+  WeekPlan,
+} from './types';
 import GuidedTour from './components/GuidedTour';
-import AppLayout from './components/AppLayout';
+import AppLayout, { MainTabId } from './components/AppLayout';
 import { WelcomePixModal } from './components/WelcomePixModal';
 import { DocumentFrame } from './design-system/DocumentFrame';
 import { initAuth, ensureGoogleWorkspaceToken } from './lib/firebase';
@@ -15,9 +23,7 @@ import {
   getAvailableGradesForOfficialSubject,
   getCombinedCurriculumDataByYear,
   getOfficialCurriculumData,
-  getImportedCurriculumData,
   hasOfficial2027SubjectData,
-  parseExcelCurriculumWorkbook,
 } from './features/curriculum/curriculumMappers';
 import {
   generateBimesterPlan,
@@ -30,19 +36,24 @@ import {
   triggerFileDownload,
   buildStandaloneHtmlDocument,
   buildPrintIframeHtml,
+  buildPlanExportFileName,
   copyLockedTablesForGoogleDocs,
   downloadPlanDocument,
+  downloadPlanPdf,
 } from './features/documents/exportService';
 import {
   CurriculumSelectorPanel,
   CustomWeeksAccordion,
   CustomWeekAllocation,
   AvailableLessonsPanel,
+  PlanDisplayOptionsPanel,
   GeminiAlertModal,
   MarginSettingsModal,
   UpdateInfoModal,
 } from './components/planning';
 import { TemplateFillerWorkspace } from './components/templates';
+import { PdfEditorWorkspace } from './components/pdf/PdfEditorWorkspace';
+import { SpecificDocumentsWorkspace } from './components/seducDocuments';
 
 export { sanitizeTextForAE, sanitizeTextForBloom };
 
@@ -88,6 +99,9 @@ const CALENDAR_SUMMARY: Record<
   ],
 };
 
+const EMPTY_UPLOADED_DB: Record<string, any[][]> = {};
+const DATA_SOURCE = 'oficial' as const;
+
 export default function App() {
   const [academicYear, setAcademicYearState] = useState<AcademicYear>(() => {
     try {
@@ -102,19 +116,21 @@ export default function App() {
     [academicYear]
   );
 
-  // Active Tab & Workflow
-  const [activeTab, setActiveTab] = useState<string>('plan-generator');
-  const [isAutosaving] = useState<boolean>(false);
+  // Navegação principal (2 abas claras) — sem modal bloqueando a abertura!
+  const [activeTab, setActiveTab] = useState<MainTabId>('plan-generator');
+  const [customTemplateFormat, setCustomTemplateFormat] = useState<'word' | 'excel' | 'pdf'>('word');
   const [showCalendarDetails, setShowCalendarDetails] = useState<boolean>(false);
-  const [showWelcomePixModal, setShowWelcomePixModal] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('welcome_pix_dismissed') !== 'true';
-    } catch {
-      return true;
-    }
-  });
+  const [showWelcomePixModal, setShowWelcomePixModal] = useState<boolean>(false);
+  const [pixFromDownload, setPixFromDownload] = useState<boolean>(false);
+  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
 
-  // Plan Generator States
+  const handleOpenSupportAfterDownload = useCallback(() => {
+    setPixFromDownload(true);
+    setShowWelcomePixModal(true);
+  }, []);
+
+  // Estados do gerador de planos
+  const [regionalUnit, setRegionalUnit] = useState('');
   const [schoolName, setSchoolName] = useState('');
   const [docenteName, setDocenteName] = useState('');
   const [selectedSegment, setSelectedSegment] = useState<'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO'>(
@@ -122,24 +138,18 @@ export default function App() {
   );
   const [subjectCategory, setSubjectCategory] = useState<'FGB' | 'DIVERSIFICADA' | 'ITINERARIOS' | 'TECNICO'>('FGB');
 
-  const [dataSource, setDataSource] = useState<'oficial' | 'upload'>('oficial');
-  const [uploadedDb, setUploadedDb] = useState<Record<string, any[][]>>({});
-  const [uploadedFileName, setUploadedFileName] = useState('');
+  const dataSource = DATA_SOURCE;
+  const uploadedDb = EMPTY_UPLOADED_DB;
 
-  // Selection filters for Plan Generator
   const [planSubject, setPlanSubject] = useState('Língua Portuguesa');
   const [planGrade, setPlanGrade] = useState('6º Ano');
   const [planBimester, setPlanBimester] = useState('1º Bimestre');
   const didMountFiltersRef = useRef(false);
 
-  // Selected lesson keys for Plan Generator
   const [selectedPlanLessons, setSelectedPlanLessons] = useState<Set<string>>(new Set());
   const [orderedSelectedLessons, setOrderedSelectedLessons] = useState<string[]>([]);
-
-  // Format/Template style of lesson plans
   const [planFormat, setPlanFormat] = useState<PlanFormat>('campinas-leste');
 
-  // Configuração Manual de Margens da Folha A4 (em cm)
   const [marginSettings, setMarginSettings] = useState<MarginSettings>(() => {
     try {
       const saved = localStorage.getItem('a4_margins_config');
@@ -158,9 +168,28 @@ export default function App() {
     }
   }, [marginSettings]);
 
+  const [planDisplayOptions, setPlanDisplayOptions] = useState<PlanDisplayOptions>(() => {
+    try {
+      const saved = localStorage.getItem('plan_display_options_v1');
+      if (saved) {
+        return { ...DEFAULT_PLAN_DISPLAY_OPTIONS, ...JSON.parse(saved) };
+      }
+    } catch {
+      // ignore invalid stored options
+    }
+    return { ...DEFAULT_PLAN_DISPLAY_OPTIONS };
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('plan_display_options_v1', JSON.stringify(planDisplayOptions));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [planDisplayOptions]);
+
   const [showMarginModal, setShowMarginModal] = useState(false);
 
-  // Synchronize ordered selected lessons with selectedPlanLessons Set
   useEffect(() => {
     setOrderedSelectedLessons((prev) => {
       const nextArr = prev.filter((k) => selectedPlanLessons.has(k));
@@ -199,7 +228,6 @@ export default function App() {
     [academicYear]
   );
 
-  // Customizable Plan Week Allocations (12 weeks max for 4º Bimestre 2027)
   const [weeklyCustomAllocations, setWeeklyCustomAllocations] = useState<Record<number, CustomWeekAllocation>>(
     createEmptyWeeklyAllocations
   );
@@ -247,25 +275,10 @@ export default function App() {
     }));
   };
 
-  const [appTypography] = useState<'sans' | 'space' | 'mono' | 'serif'>(() => {
-    try {
-      return (localStorage.getItem('appTypography') as 'sans' | 'space' | 'mono' | 'serif') || 'sans';
-    } catch {
-      return 'sans';
-    }
-  });
-  const [borderStyle] = useState<'rounded' | 'sharp'>(() => {
-    try {
-      return (localStorage.getItem('borderStyle') as 'rounded' | 'sharp') || 'rounded';
-    } catch {
-      return 'rounded';
-    }
-  });
-
-  // Generated document HTML
   const [generatedDocHtml, setGeneratedDocHtml] = useState<string>('');
   const [showTour, setShowTour] = useState<boolean>(false);
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastIsError, setToastIsError] = useState(false);
   const toastTimeoutRef = useRef<number | null>(null);
@@ -286,19 +299,11 @@ export default function App() {
   const [generatedWeeks, setGeneratedWeeks] = useState<WeekPlan[]>([]);
   const [showGeminiAlert, setShowGeminiAlert] = useState(false);
 
-  // Dynamic Prompt Build & Update Counter
-  const COMPILED_BUILD_NUMBER = buildInfo.buildNumber || 50;
+  const COMPILED_BUILD_NUMBER = buildInfo.buildNumber || 95;
   const COMPILED_BUILD_TIMESTAMP = buildInfo.timestamp || new Date().toISOString();
 
-  const [updateCount, setUpdateCount] = useState<number>(() => {
-    const saved = localStorage.getItem('app_prompt_update_count');
-    const parsed = saved ? parseInt(saved, 10) : 0;
-    return parsed >= COMPILED_BUILD_NUMBER ? parsed : COMPILED_BUILD_NUMBER;
-  });
-
-  const [lastUpdateFormatted, setLastUpdateFormatted] = useState<string>(() => {
-    const savedDate = localStorage.getItem('app_last_update_formatted');
-    if (savedDate) return savedDate;
+  const [updateCount] = useState<number>(COMPILED_BUILD_NUMBER);
+  const [lastUpdateFormatted] = useState<string>(() => {
     try {
       return new Intl.DateTimeFormat('pt-BR', {
         timeZone: 'America/Sao_Paulo',
@@ -318,34 +323,7 @@ export default function App() {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
 
   useEffect(() => {
-    const lastBuildTs = localStorage.getItem('app_last_prompt_build_timestamp');
-    if (lastBuildTs !== COMPILED_BUILD_TIMESTAMP) {
-      let formattedNow = '';
-      try {
-        formattedNow = new Intl.DateTimeFormat('pt-BR', {
-          timeZone: 'America/Sao_Paulo',
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
-          .format(new Date(COMPILED_BUILD_TIMESTAMP))
-          .replace(',', ' às');
-      } catch {
-        formattedNow = new Date().toLocaleDateString('pt-BR');
-      }
-
-      localStorage.setItem('app_last_prompt_build_timestamp', COMPILED_BUILD_TIMESTAMP);
-      localStorage.setItem('app_prompt_update_count', COMPILED_BUILD_NUMBER.toString());
-      localStorage.setItem('app_last_update_formatted', formattedNow);
-
-      setUpdateCount(COMPILED_BUILD_NUMBER);
-      setLastUpdateFormatted(formattedNow);
-    }
-
     const unsubscribe = initAuth();
-
     return () => {
       unsubscribe();
       if (toastTimeoutRef.current !== null) {
@@ -355,15 +333,13 @@ export default function App() {
         window.clearTimeout(planTimerRef.current);
       }
     };
-  }, [COMPILED_BUILD_NUMBER, COMPILED_BUILD_TIMESTAMP]);
+  }, []);
 
-  // Synchronize filters when data source or segment changes after initial mount
   useEffect(() => {
     if (!didMountFiltersRef.current) {
       didMountFiltersRef.current = true;
       return;
     }
-    if (dataSource !== 'oficial') return;
 
     setSubjectCategory('FGB');
     setPlanSubject('Língua Portuguesa');
@@ -372,28 +348,10 @@ export default function App() {
     if (!planBimester) {
       setPlanBimester('1º Bimestre');
     }
-  }, [dataSource, selectedSegment]);
+  }, [selectedSegment]);
 
-  // Update grade filter list and selected grade if planSubject changes under upload
   useEffect(() => {
-    if (dataSource === 'upload' && planSubject && uploadedDb[planSubject]) {
-      const sheetRows = uploadedDb[planSubject];
-      const uniqueGrades = Array.from(new Set(sheetRows.slice(1).map((r) => String(r[0] || '').trim()))).filter(
-        Boolean
-      );
-      if (uniqueGrades.length > 0) {
-        if (!uniqueGrades.includes(planGrade)) {
-          setPlanGrade(uniqueGrades[0]);
-        }
-      } else {
-        setPlanGrade('');
-      }
-    }
-  }, [planSubject, dataSource, uploadedDb, planGrade]);
-
-  // Synchronize grade and bimester if planSubject changes under official data
-  useEffect(() => {
-    if (dataSource === 'oficial' && planSubject) {
+    if (planSubject) {
       const relevant = getOfficialCurriculumData(selectedSegment, subjectCategory, academicYear).filter(
         (i) => normalizeFilter(i.disciplina) === normalizeFilter(planSubject)
       );
@@ -411,33 +369,14 @@ export default function App() {
         }
       }
     }
-  }, [planSubject, subjectCategory, selectedSegment, dataSource, academicYear]);
-
-  // Update bimester filter list and selected bimester if planGrade changes under upload
-  useEffect(() => {
-    if (dataSource === 'upload' && planSubject && planGrade && uploadedDb[planSubject]) {
-      const sheetRows = uploadedDb[planSubject];
-      const filteredRows = sheetRows.slice(1).filter((r) => String(r[0] || '').trim() === planGrade);
-      const uniqueBims = Array.from(new Set(filteredRows.map((r) => String(r[1] || '').trim()))).filter(Boolean);
-      if (uniqueBims.length > 0) {
-        if (!uniqueBims.includes(planBimester)) {
-          setPlanBimester(uniqueBims[0]);
-        }
-      } else {
-        setPlanBimester('4º Bimestre');
-      }
-    }
-  }, [planGrade, planSubject, dataSource, uploadedDb, planBimester]);
+  }, [planSubject, subjectCategory, selectedSegment, academicYear]);
 
   const getAvailableLessons = useCallback((): CurriculumItem[] => {
     if (!planSubject || !planGrade || !planBimester) {
       return [];
     }
 
-    const source =
-      dataSource === 'oficial'
-        ? getOfficialCurriculumData(selectedSegment, subjectCategory, academicYear)
-        : getImportedCurriculumData(planSubject, uploadedDb);
+    const source = getOfficialCurriculumData(selectedSegment, subjectCategory, academicYear);
 
     return source.filter(
       (item) =>
@@ -445,15 +384,14 @@ export default function App() {
         normalizeFilter(item.ano) === normalizeFilter(planGrade) &&
         normalizeBimester(item.bimestre) === normalizeBimester(planBimester)
     );
-  }, [planSubject, planGrade, planBimester, dataSource, selectedSegment, subjectCategory, uploadedDb, academicYear]);
+  }, [planSubject, planGrade, planBimester, selectedSegment, subjectCategory, academicYear]);
 
   const isMissing2027Subject =
-    dataSource === 'oficial' &&
     academicYear === '2027' &&
     !hasOfficial2027SubjectData(selectedSegment, subjectCategory, planSubject);
 
   const availableGrades2027 =
-    dataSource === 'oficial' && academicYear === '2027' && !isMissing2027Subject
+    academicYear === '2027' && !isMissing2027Subject
       ? getAvailableGradesForOfficialSubject(selectedSegment, subjectCategory, planSubject, '2027')
       : [];
 
@@ -464,20 +402,18 @@ export default function App() {
     }
   }, [isMissing2027Subject]);
 
-  // Automatically select all available lessons when filters change
   useEffect(() => {
     const available = getAvailableLessons();
     setSelectedPlanLessons(() => {
       const next = new Set<string>();
       available.forEach((l) => {
-        const key = dataSource === 'oficial' ? `oficial|${l.id}` : `upload|${planSubject}|${l.rowIdx}`;
-        next.add(key);
+        next.add(`oficial|${l.id}`);
       });
       return next;
     });
 
     setWeeklyCustomAllocations(createEmptyWeeklyAllocations);
-  }, [getAvailableLessons, dataSource, planSubject, items]);
+  }, [getAvailableLessons, planSubject, items]);
 
   const togglePlanLesson = (key: string) => {
     setSelectedPlanLessons((prev) => {
@@ -508,8 +444,7 @@ export default function App() {
     setSelectedPlanLessons((prev) => {
       const next = new Set(prev);
       lessons.forEach((l) => {
-        const key = dataSource === 'oficial' ? `oficial|${l.id}` : `upload|${planSubject}|${l.rowIdx}`;
-        next.add(key);
+        next.add(`oficial|${l.id}`);
       });
       return next;
     });
@@ -519,13 +454,12 @@ export default function App() {
     setSelectedPlanLessons((prev) => {
       const next = new Set(prev);
       lessons.forEach((l) => {
-        const key = dataSource === 'oficial' ? `oficial|${l.id}` : `upload|${planSubject}|${l.rowIdx}`;
-        next.delete(key);
+        next.delete(`oficial|${l.id}`);
       });
       setWeeklyCustomAllocations((cPrev) => {
         const updated = { ...cPrev };
         lessons.forEach((l) => {
-          const key = dataSource === 'oficial' ? `oficial|${l.id}` : `upload|${planSubject}|${l.rowIdx}`;
+          const key = `oficial|${l.id}`;
           Object.keys(updated).forEach((rawIdx) => {
             const w = Number(rawIdx);
             if (updated[w]?.lessonKeys?.includes(key)) {
@@ -542,47 +476,64 @@ export default function App() {
     });
   };
 
-  const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const buildPlanWithOptions = useCallback(
+    (displayOptionsOverride: PlanDisplayOptions) =>
+      generateBimesterPlan({
+        dataSource,
+        orderedSelectedLessons,
+        planSubject,
+        planGrade,
+        planBimester,
+        planFormat,
+        uploadedDb,
+        weeklyCustomAllocations,
+        items,
+        regionalUnit,
+        schoolName,
+        docenteName,
+        selectedSegment,
+        trabalhosDate,
+        avaliacoesDate,
+        sarespDate,
+        academicYear,
+        displayOptions: displayOptionsOverride,
+      }),
+    [
+      dataSource,
+      orderedSelectedLessons,
+      planSubject,
+      planGrade,
+      planBimester,
+      planFormat,
+      uploadedDb,
+      weeklyCustomAllocations,
+      items,
+      regionalUnit,
+      schoolName,
+      docenteName,
+      selectedSegment,
+      trabalhosDate,
+      avaliacoesDate,
+      sarespDate,
+      academicYear,
+    ]
+  );
 
-    setUploadedFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      try {
-        const buffer = evt?.target?.result as ArrayBuffer;
-        const db = parseExcelCurriculumWorkbook(buffer, file.size);
-
-        setUploadedDb(db);
-        setDataSource('upload');
-
-        const sheets = Object.keys(db);
-        if (sheets.length > 0) {
-          setPlanSubject(sheets[0]);
-          const sheetRows = db[sheets[0]];
-          const uniqueGrades = Array.from(new Set(sheetRows.slice(1).map((r) => String(r[0] || '').trim()))).filter(
-            Boolean
-          );
-          if (uniqueGrades.length > 0) {
-            setPlanGrade(uniqueGrades[0]);
-            const filteredRows = sheetRows.slice(1).filter((r) => String(r[0] || '').trim() === uniqueGrades[0]);
-            const uniqueBims = Array.from(new Set(filteredRows.map((r) => String(r[1] || '').trim()))).filter(Boolean);
-            const b4 = uniqueBims.find((b) => b.includes('4') || b.toLowerCase().includes('quarto'));
-            setPlanBimester(b4 || uniqueBims[0] || '4º Bimestre');
-          } else {
-            setPlanGrade('');
-            setPlanBimester('4º Bimestre');
-          }
+  const handleChangePlanDisplayOptions = useCallback(
+    (nextOptions: PlanDisplayOptions) => {
+      setPlanDisplayOptions(nextOptions);
+      if (generatedDocHtml) {
+        try {
+          const { docHtml, fullWeeks } = buildPlanWithOptions(nextOptions);
+          setGeneratedDocHtml(docHtml);
+          setGeneratedWeeks(fullWeeks);
+        } catch (err) {
+          console.error('Instant plan refresh failed:', err);
         }
-        showToast('Planilha de Escopo carregada com sucesso!');
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Erro ao ler o arquivo Excel.';
-        showToast(message, true);
       }
-    };
-    reader.readAsArrayBuffer(file);
-    e.target.value = '';
-  };
+    },
+    [generatedDocHtml, buildPlanWithOptions]
+  );
 
   const handleGeneratePlan = () => {
     setIsGeneratingPlan(true);
@@ -592,27 +543,10 @@ export default function App() {
 
     planTimerRef.current = window.setTimeout(() => {
       try {
-        const { docHtml, fullWeeks } = generateBimesterPlan({
-          dataSource,
-          orderedSelectedLessons,
-          planSubject,
-          planGrade,
-          planBimester,
-          planFormat,
-          uploadedDb,
-          weeklyCustomAllocations,
-          items,
-          schoolName,
-          docenteName,
-          selectedSegment,
-          trabalhosDate,
-          avaliacoesDate,
-          sarespDate,
-          academicYear,
-        });
+        const { docHtml, fullWeeks } = buildPlanWithOptions(planDisplayOptions);
         setGeneratedDocHtml(docHtml);
         setGeneratedWeeks(fullWeeks);
-        showToast('Plano de Ensino Gerado com Sucesso!');
+        showToast('Plano de ensino gerado com sucesso.');
       } catch (err: unknown) {
         console.error('Plan generation failed:', err);
         const msg = err instanceof Error ? err.message : 'Erro ao gerar o plano.';
@@ -621,7 +555,7 @@ export default function App() {
         setIsGeneratingPlan(false);
         planTimerRef.current = null;
       }
-    }, 600);
+    }, 350);
   };
 
   const handleOpenGeminiPrompt = (verificadoraLesson: any) => {
@@ -630,23 +564,23 @@ export default function App() {
     navigator.clipboard
       .writeText(promptText)
       .then(() => {
-        showToast('📋 Prompt copiado com sucesso!');
+        showToast('Instrução copiada com sucesso.');
         setShowGeminiAlert(true);
       })
       .catch((err) => {
         console.error('Failed to copy', err);
-        showToast('Erro ao copiar o prompt automático.', true);
+        showToast('Erro ao copiar o texto automático.', true);
       });
   };
 
   const handleCopy = async () => {
     if (!generatedDocHtml) {
-      showToast('Gere um documento primeiro.', true);
+      showToast('Gere um plano primeiro.', true);
       return;
     }
     try {
-      await copyLockedTablesForGoogleDocs(generatedDocHtml, marginSettings);
-      showToast('Tabelas copiadas com formato travado para Google Docs!');
+      await copyLockedTablesForGoogleDocs(generatedDocHtml, marginSettings, planFormat);
+      showToast('Tabelas copiadas para colar no Google Docs.');
     } catch {
       showToast('Erro ao copiar.', true);
     }
@@ -654,27 +588,41 @@ export default function App() {
 
   const handleDownloadHtml = () => {
     if (!generatedDocHtml) {
-      showToast('Gere um documento primeiro.', true);
+      showToast('Gere um plano primeiro.', true);
       return;
     }
     const cleanDocHtml = sanitizeHtmlForExport(generatedDocHtml);
-    const fullHtml = buildStandaloneHtmlDocument(cleanDocHtml, planFormat, academicYear);
+    const fullHtml = buildStandaloneHtmlDocument(cleanDocHtml, planFormat, academicYear, marginSettings);
     const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-    triggerFileDownload(blob, `Plano_Ensino_${academicYear}_${planFormat}.html`);
-    showToast('Arquivo HTML baixado!');
+    triggerFileDownload(
+      blob,
+      buildPlanExportFileName(
+        {
+          academicYear,
+          format: planFormat,
+          componente: planSubject,
+          serie: planGrade,
+          bimestre: planBimester,
+        },
+        'html'
+      )
+    );
+    showToast('Arquivo HTML baixado.');
+    handleOpenSupportAfterDownload();
   };
 
   const handleDownloadDoc = async () => {
     if (!generatedDocHtml && (!generatedWeeks || generatedWeeks.length === 0)) {
-      showToast('Gere um documento primeiro.', true);
+      showToast('Gere um plano primeiro.', true);
       return;
     }
 
-    showToast('Gerando arquivo DOCX nativo...');
+    showToast('Preparando arquivo Word (.docx)…');
     const downloadedExt = await downloadPlanDocument({
-      escola: schoolName || 'E.E. Unidade Escolar',
-      docente: docenteName || 'Docente',
-      segmento: selectedSegment || 'Ensino Fundamental II',
+      escola: schoolName.trim(),
+      diretoria: regionalUnit.trim(),
+      docente: docenteName.trim(),
+      segmento: selectedSegment || 'Ensino Fundamental Anos Finais',
       componente: planSubject || 'Componente Curricular',
       serie: planGrade || 'Ano/Série',
       bimestre: planBimester || 'Bimestre',
@@ -684,33 +632,70 @@ export default function App() {
       academicYear,
       format: planFormat,
       margins: marginSettings,
+      displayOptions: planDisplayOptions,
     });
 
     if (downloadedExt === 'docx') {
-      showToast('Documento DOCX NATIVO editável baixado com sucesso!');
+      showToast('Arquivo Word (.docx) baixado com sucesso.');
     } else {
-      showToast('Documento exportado no formato compatível Word (.doc).');
+      showToast('Arquivo compatível com Word (.doc) baixado.');
+    }
+    handleOpenSupportAfterDownload();
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!generatedDocHtml && (!generatedWeeks || generatedWeeks.length === 0)) {
+      showToast('Gere um plano primeiro.', true);
+      return;
+    }
+    setIsExportingPdf(true);
+    try {
+      const pages = await downloadPlanPdf({
+        escola: schoolName.trim(),
+        diretoria: regionalUnit.trim(),
+        docente: docenteName.trim(),
+        segmento: selectedSegment || 'Ensino Fundamental Anos Finais',
+        componente: planSubject || 'Componente Curricular',
+        serie: planGrade || 'Ano/Série',
+        bimestre: planBimester || 'Bimestre',
+        semanas: generatedWeeks,
+        trabalhosDate,
+        avaliacoesDate,
+        academicYear,
+        format: planFormat,
+        margins: marginSettings,
+        displayOptions: planDisplayOptions,
+      });
+      showToast(`Arquivo PDF baixado com sucesso (${pages} página(s)).`);
+      handleOpenSupportAfterDownload();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao gerar o PDF.';
+      showToast(msg, true);
+    } finally {
+      setIsExportingPdf(false);
     }
   };
 
   const handleSaveGoogleDocs = async () => {
     if (!generatedDocHtml) {
-      showToast('Gere um documento primeiro.', true);
+      showToast('Gere um plano primeiro.', true);
       return;
     }
     try {
-      showToast('Conectando ao Google Docs...');
+      showToast('Conectando ao Google Docs…');
       const workspaceToken = await ensureGoogleWorkspaceToken();
       if (!workspaceToken) {
-        throw new Error('Autenticação com Google Workspace necessária. Faça login com o Google.');
+        throw new Error('Faça login com o Google para salvar direto no Google Docs.');
       }
       const docTitle = `Plano de Ensino ${academicYear} - ${planSubject || 'Curriculo'} - ${planGrade || ''} - ${planBimester || ''}`;
-      const docUrl = await saveToGoogleDocs(docTitle, generatedDocHtml, workspaceToken);
+      const cleanDocHtml = sanitizeHtmlForExport(generatedDocHtml);
+      const standaloneHtml = buildStandaloneHtmlDocument(cleanDocHtml, planFormat, academicYear, marginSettings);
+      const docUrl = await saveToGoogleDocs(docTitle, standaloneHtml, workspaceToken);
       const opened = window.open(docUrl, '_blank', 'noopener,noreferrer');
       if (opened) {
-        showToast('Documento salvo no Google Docs com sucesso!');
+        showToast('Documento salvo no Google Docs.');
       } else {
-        showToast(`Documento salvo no Google Docs! Link: ${docUrl}`);
+        showToast(`Salvo no Google Docs: ${docUrl}`);
       }
     } catch (error: unknown) {
       console.error('[handleSaveGoogleDocs] Error:', error);
@@ -721,7 +706,7 @@ export default function App() {
 
   const handlePrintPdf = () => {
     if (!generatedDocHtml) {
-      showToast('Gere um documento primeiro.', true);
+      showToast('Gere um plano primeiro.', true);
       return;
     }
     const cleanDocHtml = sanitizeHtmlForExport(generatedDocHtml);
@@ -758,116 +743,128 @@ export default function App() {
   const weeksCount = getWeeksForBimestre(planBimester, academicYear).length;
 
   return (
-    <AppLayout
-      activeTab={activeTab}
-      setActiveTab={(tab) => {
-        setActiveTab(tab);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }}
-      onShowPixModal={() => setShowWelcomePixModal(true)}
-      onShowUpdateModal={() => setShowUpdateModal(true)}
-      favoritesCount={(() => {
-        try {
-          const saved = localStorage.getItem('saved_curriculum_favorites');
-          return saved ? JSON.parse(saved).length : 0;
-        } catch {
-          return 0;
-        }
-      })()}
-      onShowTour={() => setShowTour(true)}
-      saveStatus={isAutosaving ? 'saving' : 'saved'}
-      selectedBimester={planBimester}
-      weeksCount={weeksCount}
-      academicYear={academicYear}
-    >
-      <div
-        className={`${
-          appTypography === 'space'
-            ? 'font-space'
-            : appTypography === 'mono'
-            ? 'font-mono'
-            : appTypography === 'serif'
-            ? 'font-serif'
-            : 'font-sans'
-        } ${borderStyle === 'sharp' ? 'style-sharp' : 'style-rounded'}`}
+    <MotionConfig reducedMotion="user">
+      <AppLayout
+        activeTab={activeTab}
+        setActiveTab={(tab) => {
+          setActiveTab(tab);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onShowPixModal={() => {
+          setPixFromDownload(false);
+          setShowWelcomePixModal(true);
+        }}
+        onShowUpdateModal={() => setShowUpdateModal(true)}
+        selectedBimester={planBimester}
+        weeksCount={weeksCount}
+        academicYear={academicYear}
       >
-        {activeTab === 'template-filler' ? (
-          <TemplateFillerWorkspace
+        {activeTab === 'specific-documents' ? (
+          <SpecificDocumentsWorkspace
             academicYear={academicYear}
-            setAcademicYear={handleChangeAcademicYear}
             selectedSegment={selectedSegment}
-            setSelectedSegment={setSelectedSegment}
-            subjectCategory={subjectCategory}
-            setSubjectCategory={setSubjectCategory}
-            dataSource={dataSource}
-            setDataSource={setDataSource}
-            uploadedDb={uploadedDb}
-            uploadedFileName={uploadedFileName}
-            onExcelUpload={handleExcelUpload}
             planSubject={planSubject}
-            setPlanSubject={setPlanSubject}
             planGrade={planGrade}
-            setPlanGrade={setPlanGrade}
             planBimester={planBimester}
-            setPlanBimester={setPlanBimester}
             schoolName={schoolName}
-            setSchoolName={setSchoolName}
             docenteName={docenteName}
-            setDocenteName={setDocenteName}
-            sarespDate={sarespDate}
-            setSarespDate={setSarespDate}
-            trabalhosDate={trabalhosDate}
-            setTrabalhosDate={setTrabalhosDate}
-            avaliacoesDate={avaliacoesDate}
-            setAvaliacoesDate={setAvaliacoesDate}
-            items={items}
-            availableLessons={availableLessons}
-            selectedPlanLessons={selectedPlanLessons}
-            orderedSelectedLessons={orderedSelectedLessons}
-            onSelectAll={selectAllPlanLessons}
-            onDeselectAll={deselectAllPlanLessons}
-            onToggleLesson={togglePlanLesson}
+            defaultIncludeSkillCodes={planDisplayOptions.includeSkillCodes}
+            defaultHighlightPrioritySkills={planDisplayOptions.highlightPrioritySkills}
+            onAfterDownload={handleOpenSupportAfterDownload}
             onNotify={showToast}
           />
-        ) : (
-        <div className="space-y-6">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="space-y-1">
-              <h1 className="text-xl sm:text-2xl font-semibold text-[var(--ink-primary)] tracking-tight">
-                Plano de ensino
-              </h1>
-              <p className="text-[13px] text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
-                Escolha a disciplina, a série e o bimestre, revise as aulas e gere o documento em A4.
-                Depois é só baixar em DOCX, enviar ao Google Docs ou imprimir.
-              </p>
+        ) : activeTab === 'custom-template' ? (
+          <div className="space-y-6">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div className="space-y-1.5">
+                <h1 className="ui-page-title">Editar Template personalizado</h1>
+                <p className="ui-body max-w-[65ch]">
+                  Escolha o formato do modelo usado pela sua escola para enviar seu arquivo, visualizar a prévia original, preencher os campos clicando diretamente na folha e baixar uma cópia preenchida.
+                </p>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Formato do template personalizado"
+                className="ui-seg flex-col sm:flex-row w-full sm:w-auto shrink-0"
+              >
+                <button
+                  type="button"
+                  aria-pressed={customTemplateFormat === 'word'}
+                  onClick={() => setCustomTemplateFormat('word')}
+                  className="inline-flex items-center justify-center gap-2 sm:whitespace-nowrap px-4"
+                >
+                  <FileText className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>Word (.docx)</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={customTemplateFormat === 'excel'}
+                  onClick={() => setCustomTemplateFormat('excel')}
+                  className="inline-flex items-center justify-center gap-2 sm:whitespace-nowrap px-4"
+                >
+                  <FileSpreadsheet className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={customTemplateFormat === 'pdf'}
+                  onClick={() => setCustomTemplateFormat('pdf')}
+                  className="inline-flex items-center justify-center gap-2 sm:whitespace-nowrap px-4"
+                >
+                  <FileText className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>PDF (.pdf)</span>
+                </button>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('template-filler')}
-              className="ui-btn ui-btn-secondary shrink-0 self-start md:self-auto"
-            >
-              Preencher meu próprio modelo (.docx / .xlsx)
-            </button>
-          </div>
+            <div className="ui-notice p-4 flex items-start gap-3" role="note">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[var(--warn-ink)]" aria-hidden="true" />
+              <div className="text-[15px] leading-snug text-[var(--warn-strong)]">
+                <span className="inline-flex items-center px-2 py-0.5 mr-2 rounded bg-[var(--warn-border)] text-[#1F2937] text-[13px] font-bold tracking-wide uppercase">
+                  Beta
+                </span>
+                <span>
+                  Recurso em fase beta: a detecção automática e o preenchimento de templates personalizados podem apresentar erros de formatação ou de campos. Revise o documento gerado antes de entregar.
+                </span>
+              </div>
+            </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Filter and Lesson List Sidebar: Col span 4 */}
-            <div className="lg:col-span-4 space-y-5 text-left">
-              <CurriculumSelectorPanel
+            {customTemplateFormat === 'pdf' ? (
+              <PdfEditorWorkspace
+                academicYear={academicYear}
+                selectedSegment={selectedSegment}
+                subjectCategory={subjectCategory}
+                dataSource={dataSource}
+                uploadedDb={uploadedDb}
+                planSubject={planSubject}
+                planGrade={planGrade}
+                planBimester={planBimester}
+                schoolName={schoolName}
+                docenteName={docenteName}
+                trabalhosDate={trabalhosDate}
+                avaliacoesDate={avaliacoesDate}
+                sarespDate={sarespDate}
+                items={items}
+                availableLessons={availableLessons}
+                orderedSelectedLessons={orderedSelectedLessons}
+                marginSettings={marginSettings}
+                pendingPdfFile={pendingPdfFile}
+                onConsumePendingPdfFile={() => setPendingPdfFile(null)}
+                embeddedInUnifiedMenu
+                onAfterDownload={handleOpenSupportAfterDownload}
+                onNotify={showToast}
+              />
+            ) : (
+              <TemplateFillerWorkspace
                 academicYear={academicYear}
                 setAcademicYear={handleChangeAcademicYear}
-                planFormat={planFormat}
-                setPlanFormat={setPlanFormat}
                 selectedSegment={selectedSegment}
                 setSelectedSegment={setSelectedSegment}
                 subjectCategory={subjectCategory}
                 setSubjectCategory={setSubjectCategory}
                 dataSource={dataSource}
-                setDataSource={setDataSource}
                 uploadedDb={uploadedDb}
-                uploadedFileName={uploadedFileName}
-                onExcelUpload={handleExcelUpload}
                 planSubject={planSubject}
                 setPlanSubject={setPlanSubject}
                 planGrade={planGrade}
@@ -880,195 +877,285 @@ export default function App() {
                 setDocenteName={setDocenteName}
                 sarespDate={sarespDate}
                 setSarespDate={setSarespDate}
-                showCalendarDetails={showCalendarDetails}
-                setShowCalendarDetails={setShowCalendarDetails}
-              />
-
-              {planFormat === 'campinas-leste-custom' && (
-                <CustomWeeksAccordion
-                  academicYear={academicYear}
-                  planBimester={planBimester}
-                  planSubject={planSubject}
-                  dataSource={dataSource}
-                  availableLessons={availableLessons}
-                  weeklyCustomAllocations={weeklyCustomAllocations}
-                  openCustomWeekIdx={openCustomWeekIdx}
-                  setOpenCustomWeekIdx={setOpenCustomWeekIdx}
-                  onToggleLessonInCustomWeek={toggleLessonInCustomWeek}
-                  onUpdateCustomWeekProject={updateCustomWeekProject}
-                />
-              )}
-
-              <AvailableLessonsPanel
-                academicYear={academicYear}
-                dataSource={dataSource}
-                selectedSegment={selectedSegment}
-                subjectCategory={subjectCategory}
-                planSubject={planSubject}
-                planGrade={planGrade}
-                planBimester={planBimester}
-                lessons={availableLessons}
+                trabalhosDate={trabalhosDate}
+                setTrabalhosDate={setTrabalhosDate}
+                avaliacoesDate={avaliacoesDate}
+                setAvaliacoesDate={setAvaliacoesDate}
+                items={items}
+                availableLessons={availableLessons}
                 selectedPlanLessons={selectedPlanLessons}
-                isGeneratingPlan={isGeneratingPlan}
+                orderedSelectedLessons={orderedSelectedLessons}
                 onSelectAll={selectAllPlanLessons}
                 onDeselectAll={deselectAllPlanLessons}
                 onToggleLesson={togglePlanLesson}
-                onGeneratePlan={handleGeneratePlan}
-                onSwitchTo2026={() => handleChangeAcademicYear('2026')}
-                onSwitchToUpload={() => setDataSource('upload')}
+                onOpenPdfFile={(file) => {
+                  setPendingPdfFile(file);
+                  setCustomTemplateFormat('pdf');
+                }}
+                preferredFormat={customTemplateFormat === 'excel' ? 'xlsx' : 'docx'}
+                embeddedInUnifiedMenu
+                onAfterDownload={handleOpenSupportAfterDownload}
+                onNotify={showToast}
               />
+            )}
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="space-y-1.5">
+              <h1 className="ui-page-title">Plano de ensino</h1>
+              <p className="ui-body max-w-[65ch]">
+                Escolha a disciplina, a série e o bimestre ao lado, confira as aulas e clique em <strong>Gerar plano de ensino</strong> para baixar em Word, baixar em PDF ou imprimir.
+              </p>
             </div>
 
-            {/* Live Preview & Actions Panel: Col span 8 */}
-            <div className="lg:col-span-8 flex flex-col min-h-[600px]">
-              {isGeneratingPlan ? (
-                <div className="ui-panel p-10 flex-1 flex flex-col items-center justify-center gap-3 text-center">
-                  <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
-                  <p className="text-sm font-medium text-[var(--ink-primary)]">Gerando o plano…</p>
-                  <p className="text-xs text-[var(--ink-muted)] max-w-xs">
-                    Distribuindo {orderedSelectedLessons.length} aulas em {weeksCount} semanas.
-                  </p>
-                </div>
-              ) : generatedDocHtml ? (
-                <DocumentFrame
-                  htmlContent={generatedDocHtml}
-                  marginSettings={marginSettings}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Coluna esquerda: Filtros, identificação e aulas */}
+              <div className="lg:col-span-5 xl:col-span-4 min-w-0 space-y-5 text-left">
+                <CurriculumSelectorPanel
+                  academicYear={academicYear}
+                  setAcademicYear={handleChangeAcademicYear}
                   planFormat={planFormat}
-                  onOpenMargins={() => setShowMarginModal(true)}
-                  onCopy={handleCopy}
-                  onDownloadDoc={handleDownloadDoc}
-                  onDownloadHtml={handleDownloadHtml}
-                  onPrintPdf={handlePrintPdf}
-                  onSaveGoogleDocs={handleSaveGoogleDocs}
-                  onWeekTriggerClick={(weekIdx) => {
-                    const week = generatedWeeks[weekIdx];
-                    if (week) {
-                      const verificadora = week.lessons?.find((l: any) => l.num === 999);
-                      handleOpenGeminiPrompt(verificadora || { previousLessons: week.lessons || [] });
-                    }
-                  }}
+                  setPlanFormat={setPlanFormat}
+                  selectedSegment={selectedSegment}
+                  setSelectedSegment={setSelectedSegment}
+                  subjectCategory={subjectCategory}
+                  setSubjectCategory={setSubjectCategory}
+                  planSubject={planSubject}
+                  setPlanSubject={setPlanSubject}
+                  planGrade={planGrade}
+                  setPlanGrade={setPlanGrade}
+                  planBimester={planBimester}
+                  setPlanBimester={setPlanBimester}
+                  regionalUnit={regionalUnit}
+                  setRegionalUnit={setRegionalUnit}
+                  schoolName={schoolName}
+                  setSchoolName={setSchoolName}
+                  docenteName={docenteName}
+                  setDocenteName={setDocenteName}
+                  sarespDate={sarespDate}
+                  setSarespDate={setSarespDate}
+                  showCalendarDetails={showCalendarDetails}
+                  setShowCalendarDetails={setShowCalendarDetails}
                 />
-              ) : (
-                <div className="ui-panel flex-1 flex flex-col">
-                  <div className="flex-1 p-6 sm:p-10 flex flex-col justify-center">
-                    <div className="max-w-xl w-full mx-auto space-y-8">
-                      {isMissing2027Subject ? (
-                        <div className="space-y-3">
-                          <p className="text-xs font-semibold text-[var(--warn-ink)]">Base oficial 2027</p>
-                          <h2 className="text-lg font-semibold text-[var(--ink-primary)] tracking-tight">
-                            {planSubject} ainda não está disponível em 2027
-                          </h2>
-                          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                            O material oficial desta disciplina ainda não foi integrado ao sistema. Enquanto isso, você
-                            pode montar o plano com a base de 2026 ou importar uma planilha própria.
-                          </p>
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => handleChangeAcademicYear('2026')}
-                              className="ui-btn ui-btn-primary"
-                            >
-                              Usar base de 2026
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDataSource('upload')}
-                              className="ui-btn ui-btn-secondary"
-                            >
-                              Importar planilha
-                            </button>
-                          </div>
-                        </div>
-                      ) : availableGrades2027.length > 0 && availableLessons.length === 0 ? (
-                        <div className="space-y-3">
-                          <p className="text-xs font-semibold text-[var(--warn-ink)]">Base oficial 2027</p>
-                          <h2 className="text-lg font-semibold text-[var(--ink-primary)] tracking-tight">
-                            {planSubject} não tem aulas para {planGrade} em 2027
-                          </h2>
-                          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                            O material de 2027 desta disciplina cobre apenas:{' '}
-                            <strong className="font-semibold text-[var(--ink-primary)]">
-                              {availableGrades2027.join(', ')}
-                            </strong>
-                            .
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          <h2 className="text-lg font-semibold text-[var(--ink-primary)] tracking-tight">
-                            Nenhum plano gerado ainda
-                          </h2>
-                          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                            Confira as aulas marcadas na coluna ao lado e clique em{' '}
-                            <strong className="font-semibold text-[var(--ink-primary)]">Gerar plano</strong>. O documento
-                            terá <span className="tabular-nums">{weeksCount}</span> semanas e aparece aqui para revisão
-                            antes de exportar. Nada é enviado para servidores: tudo é processado no seu navegador.
-                          </p>
-                        </div>
-                      )}
 
-                      <div>
-                        <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[var(--border-subtle)]">
-                          <h3 className="text-xs font-semibold text-[var(--ink-primary)]">Calendário letivo {academicYear}</h3>
-                          <span className="text-[11px] text-[var(--ink-muted)]">SEDUC-SP</span>
+                {planFormat === 'campinas-leste-custom' && (
+                  <CustomWeeksAccordion
+                    academicYear={academicYear}
+                    planBimester={planBimester}
+                    planSubject={planSubject}
+                    dataSource={dataSource}
+                    availableLessons={availableLessons}
+                    weeklyCustomAllocations={weeklyCustomAllocations}
+                    openCustomWeekIdx={openCustomWeekIdx}
+                    setOpenCustomWeekIdx={setOpenCustomWeekIdx}
+                    onToggleLessonInCustomWeek={toggleLessonInCustomWeek}
+                    onUpdateCustomWeekProject={updateCustomWeekProject}
+                  />
+                )}
+
+                <PlanDisplayOptionsPanel
+                  options={planDisplayOptions}
+                  onChange={handleChangePlanDisplayOptions}
+                  selectedSegment={selectedSegment}
+                  variant="panel"
+                />
+
+                <AvailableLessonsPanel
+                  academicYear={academicYear}
+                  dataSource={dataSource}
+                  selectedSegment={selectedSegment}
+                  subjectCategory={subjectCategory}
+                  planSubject={planSubject}
+                  planGrade={planGrade}
+                  planBimester={planBimester}
+                  lessons={availableLessons}
+                  selectedPlanLessons={selectedPlanLessons}
+                  isGeneratingPlan={isGeneratingPlan}
+                  highlightPrioritySkills={planDisplayOptions.highlightPrioritySkills}
+                  includeSkillCodes={planDisplayOptions.includeSkillCodes}
+                  showProvaPaulistaFarol={planDisplayOptions.showProvaPaulistaFarol !== false}
+                  onSelectAll={selectAllPlanLessons}
+                  onDeselectAll={deselectAllPlanLessons}
+                  onToggleLesson={togglePlanLesson}
+                  onGeneratePlan={handleGeneratePlan}
+                  onSwitchTo2026={() => handleChangeAcademicYear('2026')}
+                />
+              </div>
+
+              {/* Coluna direita: Pré-visualização A4 ou instruções alinhadas ao topo */}
+              <div className="lg:col-span-7 xl:col-span-8 min-w-0 flex flex-col">
+                {isGeneratingPlan ? (
+                  <div className="ui-panel p-12 flex flex-col items-center justify-center gap-3 text-center">
+                    <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
+                    <p className="text-[20px] font-semibold text-[var(--ink-primary)]">
+                      Montando o seu plano de ensino…
+                    </p>
+                    <p className="text-[16px] text-[var(--ink-muted)] max-w-md tabular-nums">
+                      Distribuindo {orderedSelectedLessons.length} aula(s) em {weeksCount} semanas do calendário {academicYear}.
+                    </p>
+                  </div>
+                ) : generatedDocHtml ? (
+                  <>
+                    <PlanDisplayOptionsPanel
+                      options={planDisplayOptions}
+                      onChange={handleChangePlanDisplayOptions}
+                      selectedSegment={selectedSegment}
+                      variant="compact-bar"
+                    />
+                    <DocumentFrame
+                      htmlContent={generatedDocHtml}
+                      marginSettings={marginSettings}
+                      planFormat={planFormat}
+                      isExportingPdf={isExportingPdf}
+                      onOpenMargins={() => setShowMarginModal(true)}
+                      onCopy={handleCopy}
+                      onDownloadDoc={handleDownloadDoc}
+                      onDownloadPdf={handleDownloadPdf}
+                      onDownloadHtml={handleDownloadHtml}
+                      onPrintPdf={handlePrintPdf}
+                      onSaveGoogleDocs={handleSaveGoogleDocs}
+                      onWeekTriggerClick={(weekIdx) => {
+                        const week = generatedWeeks[weekIdx];
+                        if (week) {
+                          const verificadora = week.lessons?.find((l: any) => l.num === 999);
+                          handleOpenGeminiPrompt(verificadora || { previousLessons: week.lessons || [] });
+                        }
+                      }}
+                    />
+                  </>
+                ) : (
+                  <section className="ui-panel p-6 sm:p-8 space-y-8">
+                    {isMissing2027Subject ? (
+                      <div className="space-y-4">
+                        <h2 className="ui-panel-title">
+                          {planSubject} ainda não está disponível na base 2027
+                        </h2>
+                        <p className="ui-body max-w-[65ch]">
+                          O material oficial desta disciplina ainda será integrado. Enquanto isso, você pode montar o plano usando a base de 2026.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => handleChangeAcademicYear('2026')}
+                            className="ui-btn ui-btn-primary"
+                          >
+                            Usar base de 2026
+                          </button>
                         </div>
-                        <dl className="divide-y divide-[var(--border-subtle)] text-xs">
-                          {CALENDAR_SUMMARY[academicYear].map((row) => (
+                      </div>
+                    ) : availableGrades2027.length > 0 && availableLessons.length === 0 ? (
+                      <div className="space-y-3">
+                        <h2 className="ui-panel-title">
+                          {planSubject} não tem aulas para {planGrade} em 2027
+                        </h2>
+                        <p className="ui-body max-w-[65ch]">
+                          O material oficial de 2027 desta disciplina cobre apenas:{' '}
+                          <strong className="font-semibold text-[var(--ink-primary)]">
+                            {availableGrades2027.join(', ')}
+                          </strong>
+                          .
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <h2 className="ui-panel-title">Pronto para gerar o plano em A4</h2>
+                        <p className="ui-body max-w-[65ch]">
+                          Confira a disciplina, a série e as aulas na coluna ao lado e clique em{' '}
+                          <strong className="font-semibold text-[var(--ink-primary)]">
+                            Gerar plano de ensino
+                          </strong>
+                          . O documento terá <span className="tabular-nums font-semibold">{weeksCount}</span>{' '}
+                          semanas e aparecerá aqui pronto para baixar em Word, baixar em PDF ou imprimir.
+                        </p>
+
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={handleGeneratePlan}
+                            disabled={availableLessons.length === 0 || selectedPlanLessons.size === 0}
+                            className="ui-btn ui-btn-primary w-full sm:w-auto min-h-[52px] px-6"
+                          >
+                            Gerar plano de {planSubject} ({planGrade})
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-6 border-t border-[var(--border-subtle)] space-y-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h3 className="text-[20px] font-semibold text-[var(--ink-primary)]">
+                          Calendário letivo {academicYear}
+                        </h3>
+                        <span className="text-[14px] font-semibold text-[var(--ink-muted)]">
+                          SEDUC-SP
+                        </span>
+                      </div>
+
+                      <dl className="divide-y divide-[var(--border-subtle)] text-[16px]">
+                        {CALENDAR_SUMMARY[academicYear].map((row) => {
+                          const isCurrentBim = row.bimester === planBimester;
+                          return (
                             <div
                               key={row.bimester}
-                              className={`grid grid-cols-[88px_1fr] gap-3 py-2 ${
-                                row.bimester === planBimester ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
+                              className={`grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-2 py-3.5 px-3 rounded-lg ${
+                                isCurrentBim
+                                  ? 'bg-[var(--accent-soft)] text-[var(--ink-primary)]'
+                                  : 'text-[var(--ink-secondary)]'
                               }`}
                             >
                               <dt className="font-semibold">{row.bimester}</dt>
-                              <dd className="space-y-0.5">
-                                <span className="tabular-nums">
+                              <dd className="space-y-1">
+                                <span className="tabular-nums font-medium">
                                   {row.range} · {row.weeks} semanas
                                 </span>
-                                <span className="block text-[11px] text-[var(--ink-muted)]">{row.holidays}</span>
+                                <span className="block text-[14px] text-[var(--ink-muted)]">
+                                  {row.holidays}
+                                </span>
                               </dd>
                             </div>
-                          ))}
-                        </dl>
-                      </div>
+                          );
+                        })}
+                      </dl>
                     </div>
-                  </div>
-                </div>
-              )}
+                  </section>
+                )}
+              </div>
             </div>
           </div>
-        </div>
         )}
 
-        {/* Footer */}
+        {/* Rodapé limpo */}
         <footer className="w-full border-t border-[var(--border-subtle)] mt-14 pt-6 pb-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-[14px] text-[var(--ink-muted)]">
             <p className="text-center sm:text-left">
-              Currículo Priorizado &middot; Planejamento docente offline ({academicYear})
+              Currículo Priorizado · Planejamento docente offline ({academicYear})
             </p>
             <p className="text-center sm:text-right tabular-nums">
-              Currículo Paulista &middot; SEDUC-SP &middot; Versão #{updateCount}
+              Currículo Paulista · SEDUC-SP · Versão #{updateCount}
             </p>
           </div>
         </footer>
 
-        {/* Toast Notification */}
+        {/* Notificação toast legível */}
         <AnimatePresence>
           {toastMessage && (
             <motion.div
-              initial={{ opacity: 0, y: 40, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 16, scale: 0.96 }}
-              className={`fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-md shadow-xl text-xs font-semibold border ${
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 12 }}
+              transition={{ duration: 0.18 }}
+              className={`fixed bottom-24 md:bottom-6 right-4 md:right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-2xl text-[16px] font-semibold border max-w-md ${
                 toastIsError
-                  ? 'bg-red-50 dark:bg-red-950 border-red-300 dark:border-red-800 text-red-900 dark:text-red-100'
-                  : 'bg-[var(--ink-primary)] border-black/20 dark:border-white/20 text-[var(--bg-card)]'
+                  ? 'bg-[var(--pdf-soft)] border-[var(--pdf-border)] text-[var(--pdf-strong)]'
+                  : 'bg-[var(--ink-primary)] border-transparent text-[var(--bg-card)]'
               }`}
             >
               {toastIsError ? (
-                <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
+                <AlertCircle className="h-5 w-5 text-[var(--pdf)] shrink-0" />
               ) : (
-                <Check className="h-4 w-4 text-[var(--success)] shrink-0" />
+                <Check className="h-5 w-5 text-[var(--success)] shrink-0" />
               )}
               <span>{toastMessage}</span>
             </motion.div>
@@ -1088,40 +1175,24 @@ export default function App() {
           isOpen={showUpdateModal}
           updateCount={updateCount}
           lastUpdateFormatted={lastUpdateFormatted}
-          onSimulateUpdate={() => {
-            const nextVal = updateCount + 1;
-            const now = new Date();
-            const formattedNow = new Intl.DateTimeFormat('pt-BR', {
-              timeZone: 'America/Sao_Paulo',
-              day: '2-digit',
-              month: '2-digit',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-              .format(now)
-              .replace(',', ' às');
-
-            localStorage.setItem('app_prompt_update_count', nextVal.toString());
-            localStorage.setItem('app_last_update_formatted', formattedNow);
-            setUpdateCount(nextVal);
-            setLastUpdateFormatted(formattedNow);
-          }}
           onClose={() => setShowUpdateModal(false)}
         />
 
-        {/* Guided Tour Component */}
         <GuidedTour
           isOpen={showTour}
           onClose={() => setShowTour(false)}
-          onNavigateToTab={(tab) => {
-            setActiveTab(tab);
-          }}
+          onNavigateToTab={(tab) => setActiveTab(tab)}
         />
 
-        {/* Welcome Pix Pop-up Modal */}
-        <WelcomePixModal isOpen={showWelcomePixModal} onClose={() => setShowWelcomePixModal(false)} />
-      </div>
-    </AppLayout>
+        <WelcomePixModal
+          isOpen={showWelcomePixModal}
+          downloadCompleted={pixFromDownload}
+          onClose={() => {
+            setShowWelcomePixModal(false);
+            setPixFromDownload(false);
+          }}
+        />
+      </AppLayout>
+    </MotionConfig>
   );
 }

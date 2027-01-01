@@ -12,3 +12,5 @@ export { CustomWeeksAccordion } from './CustomWeeksAccordion';
 export type { CustomWeeksAccordionProps, CustomWeekAllocation } from './CustomWeeksAccordion';
 export { AvailableLessonsPanel } from './AvailableLessonsPanel';
 export type { AvailableLessonsPanelProps } from './AvailableLessonsPanel';
+export { PlanDisplayOptionsPanel } from './PlanDisplayOptionsPanel';
+export type { PlanDisplayOptionsPanelProps } from './PlanDisplayOptionsPanel';

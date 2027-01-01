@@ -2,9 +2,23 @@ import { getCurriculumDataByYear } from '../../data/curriculumData';
 import { buildAvaEfapeDocumentHTML } from '../../data/subjectMappings';
 import { buildDocumentHTML, getWeekPeriod } from '../../lib/documentGenerator';
 import { buildSecuredPrompt } from '../../lib/geminiPrompt';
-import { AcademicYear, CurriculumItem, PlanFormat, WeekPlan } from '../../types';
+import {
+  AcademicYear,
+  CurriculumItem,
+  DEFAULT_PLAN_DISPLAY_OPTIONS,
+  PlanDisplayOptions,
+  PlanFormat,
+  WeekPlan,
+  WeekPrioritySummary,
+} from '../../types';
 import { MEDIO_TECNICO_SUBJECTS, normalizeBimester, normalizeFilter } from '../curriculum/subjectCatalog';
 import { allMappedDiversificada, allMappedTecnico, cleanItinerariosEMData } from '../curriculum/curriculumMappers';
+import {
+  analyzeLessonPriority,
+  getPriorityExamForSegment,
+  LessonPriorityInfo,
+  stripSkillCodesFromText,
+} from '../curriculum/prioritySkills';
 
 export const sanitizeTextForAE = (text: string): string => {
   if (!text) return '';
@@ -165,6 +179,7 @@ export interface GeneratePlanParams {
   uploadedDb: Record<string, any[][]>;
   weeklyCustomAllocations: Record<number, { lessonKeys: string[]; projectDates: string; projectDescription: string }>;
   items: CurriculumItem[];
+  regionalUnit?: string;
   schoolName: string;
   docenteName: string;
   selectedSegment: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO';
@@ -172,11 +187,54 @@ export interface GeneratePlanParams {
   avaliacoesDate: string;
   sarespDate: string;
   academicYear?: AcademicYear;
+  displayOptions?: PlanDisplayOptions;
 }
 
 export interface GeneratedPlanResult {
   docHtml: string;
   fullWeeks: WeekPlan[];
+}
+
+function buildWeekPrioritySummary(
+  weekLessons: any[],
+  segment: string,
+  subject: string
+): WeekPrioritySummary | null {
+  if (!weekLessons || weekLessons.length === 0) return null;
+  const exam = getPriorityExamForSegment(segment);
+  const codesSet = new Set<string>();
+  const notesSet = new Set<string>();
+  let lessonCount = 0;
+
+  for (const l of weekLessons) {
+    const info = analyzeLessonPriority(l, segment, subject);
+    if (!info) continue;
+    lessonCount++;
+    for (const c of info.codes) codesSet.add(c);
+    if (info.focus) notesSet.add(info.focus);
+  }
+
+  if (lessonCount === 0) return null;
+  return {
+    exam,
+    codes: Array.from(codesSet),
+    focusNotes: Array.from(notesSet),
+    lessonCount,
+  };
+}
+
+function renderAeListItem(
+  text: string,
+  priority: LessonPriorityInfo | null,
+  opts: PlanDisplayOptions
+): string {
+  const safeText = opts.includeSkillCodes ? text : stripSkillCodesFromText(text);
+  if (!safeText) return '';
+  if (opts.highlightPrioritySkills && priority) {
+    const badge = `<span style="display:inline-block;background-color:#FEF3C7;color:#92400E;border:1px solid #F59E0B;border-radius:3px;padding:1px 5px;font-size:8.5pt;font-weight:bold;margin-right:4px;">★ Prioritária ${priority.exam}</span> `;
+    return `<li style="background-color:#FFFBEB;border-left:3px solid #D97706;padding:3px 6px;margin-bottom:4px;border-radius:2px;">${badge}${safeText}</li>`;
+  }
+  return `<li style="margin-bottom: 2pt;">${safeText}</li>`;
 }
 
 export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanResult {
@@ -190,6 +248,7 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
     uploadedDb,
     weeklyCustomAllocations,
     items,
+    regionalUnit,
     schoolName,
     docenteName,
     selectedSegment,
@@ -197,7 +256,13 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
     avaliacoesDate,
     sarespDate,
     academicYear = '2026',
+    displayOptions,
   } = params;
+
+  const opts: PlanDisplayOptions = {
+    ...DEFAULT_PLAN_DISPLAY_OPTIONS,
+    ...(displayOptions || {}),
+  };
 
   const is2027 = academicYear === '2027';
 
@@ -303,36 +368,40 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
     throw new Error('Selecione pelo menos uma aula para gerar o cronograma.');
   }
 
-  // Insert learning verification activity every 20% of the classes
-  const L = selectedLessonsData.length;
-  const interval = Math.max(1, Math.floor(L * 0.2));
+  // Insert learning verification activity every 20% of the classes (when enabled)
   const enrichedLessons: any[] = [];
-  let activityCount = 1;
-  const accumulatedNormal: any[] = [];
+  if (opts.includeVerificationActivities) {
+    const L = selectedLessonsData.length;
+    const interval = Math.max(1, Math.floor(L * 0.2));
+    let activityCount = 1;
+    const accumulatedNormal: any[] = [];
 
-  for (let idx = 0; idx < selectedLessonsData.length; idx++) {
-    const currentLesson = selectedLessonsData[idx];
-    accumulatedNormal.push(currentLesson);
-    enrichedLessons.push(currentLesson);
-    if ((idx + 1) % interval === 0) {
-      const prevSkills = Array.from(new Set(accumulatedNormal.map((l: any) => l.habilidade || l.aprendizagem).filter(Boolean)));
-      const prevTopics = Array.from(new Set(accumulatedNormal.map((l: any) => l.titulo || l.conteudo).filter(Boolean)));
-      const primarySkill = prevSkills[prevSkills.length - 1] || `${planSubject}: Aplicação das habilidades curriculares`;
-      const topicsSummary = prevTopics.slice(-2).join(' e ') || planSubject;
+    for (let idx = 0; idx < selectedLessonsData.length; idx++) {
+      const currentLesson = selectedLessonsData[idx];
+      accumulatedNormal.push(currentLesson);
+      enrichedLessons.push(currentLesson);
+      if ((idx + 1) % interval === 0) {
+        const prevSkills = Array.from(new Set(accumulatedNormal.map((l: any) => l.habilidade || l.aprendizagem).filter(Boolean)));
+        const prevTopics = Array.from(new Set(accumulatedNormal.map((l: any) => l.titulo || l.conteudo).filter(Boolean)));
+        const primarySkill = prevSkills[prevSkills.length - 1] || `${planSubject}: Aplicação das habilidades curriculares`;
+        const topicsSummary = prevTopics.slice(-2).join(' e ') || planSubject;
 
-      enrichedLessons.push({
-        num: 999,
-        aula: `Atividade Verificadora ${activityCount}`,
-        titulo: `Atividade Verificadora de Aprendizagem ${activityCount}: ${topicsSummary}`,
-        conteudo: `Aplicação prática e resolução de problemas sobre: ${topicsSummary}.`,
-        habilidade: primarySkill,
-        aprendizagem: primarySkill,
-        objetivos: `Analisar, resolver questões e demonstrar domínio conceitual e procedimental sobre ${topicsSummary}.`,
-        raw: null,
-        previousLessons: [...accumulatedNormal],
-      });
-      activityCount++;
+        enrichedLessons.push({
+          num: 999,
+          aula: `Atividade Verificadora ${activityCount}`,
+          titulo: `Atividade Verificadora de Aprendizagem ${activityCount}: ${topicsSummary}`,
+          conteudo: `Aplicação prática e resolução de problemas sobre: ${topicsSummary}.`,
+          habilidade: primarySkill,
+          aprendizagem: primarySkill,
+          objetivos: `Analisar, resolver questões e demonstrar domínio conceitual e procedimental sobre ${topicsSummary}.`,
+          raw: null,
+          previousLessons: [...accumulatedNormal],
+        });
+        activityCount++;
+      }
     }
+  } else {
+    enrichedLessons.push(...selectedLessonsData);
   }
 
   const lessonsToDistribute = enrichedLessons;
@@ -674,16 +743,19 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
         estrategiaSelected = 'K- Aula prática;';
       }
 
+      const finalTechAe = opts.includeSkillCodes ? aeHtml : stripSkillCodesFromText(aeHtml);
+      const finalTechBloom = opts.includeSkillCodes ? acoesBloomHtml : stripSkillCodesFromText(acoesBloomHtml);
       return {
         semana: calendarIdx + 1,
         periodo: getWeekPeriod(planBimester, calendarIdx, academicYear),
         aulas_escopo: aulasEscopo,
         conteudos: conteudosHtml,
         avaliacao: getPertinentEvaluation(weekContentLower, estrategiaSelected, calendarIdx),
-        ae: aeHtml,
+        ae: finalTechAe,
         estrategia: estrategiaSelected,
-        acoes_bloom: acoesBloomHtml,
+        acoes_bloom: finalTechBloom,
         lessons: weekLessons,
+        prioritySummary: buildWeekPrioritySummary(weekLessons, selectedSegment, planSubject),
       };
     };
 
@@ -970,44 +1042,52 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
 
       if (!habCode && !cleanApr) return '';
 
+      let formatted = '';
       if (habCode && cleanApr) {
         if (cleanApr.toLowerCase().includes(habCode.toLowerCase()) && cleanApr.length > habCode.length + 5) {
-          return cleanApr;
-        }
-        if (habCode.length > 25 && habCode.toLowerCase().includes(cleanApr.toLowerCase())) {
-          return habCode;
-        }
-        if (cleanApr.toLowerCase() !== habCode.toLowerCase()) {
-          return `${habCode} - ${cleanApr}`;
+          formatted = cleanApr;
+        } else if (habCode.length > 25 && habCode.toLowerCase().includes(cleanApr.toLowerCase())) {
+          formatted = habCode;
+        } else if (cleanApr.toLowerCase() !== habCode.toLowerCase()) {
+          formatted = opts.includeSkillCodes ? `${habCode} - ${cleanApr}` : cleanApr;
         }
       }
 
-      const baseText = habCode || cleanApr;
-      const matchCode = baseText.match(/^(EF\d{2}[A-Z]{2}\d{2}|EM\d{2}[A-Z]{3}\d{3})/i);
-      if (matchCode) {
-        const code = matchCode[1].toUpperCase();
-        const rest = baseText.replace(new RegExp(`^${code}\\s*[:\\-]?\\s*`, 'i'), '').trim();
-        if (!rest || rest.length < 8) {
-          const foundItem = items.find(
-            (ci) =>
-              ci.habilidade &&
-              (ci.habilidade.toUpperCase().includes(code) || (ci.aprendizagem && ci.aprendizagem.toUpperCase().includes(code))) &&
-              ((ci.aprendizagem && ci.aprendizagem.length > 20) || (ci.habilidade && ci.habilidade.length > 20))
-          );
-          if (foundItem) {
-            const desc = (foundItem.aprendizagem || foundItem.habilidade)
-              .replace(new RegExp(`^${code}\\s*[:\\-]?\\s*`, 'i'), '')
-              .trim();
-            if (desc && desc.length > 5) {
-              return `${code} - ${desc}`;
+      if (!formatted) {
+        const baseText = habCode || cleanApr;
+        const matchCode = baseText.match(/^(EF\d{2}[A-Z]{2}\d{2}[A-Z]?|EM\d{2}[A-Z]{2,3}\d{3}[A-Z]?)/i);
+        if (matchCode) {
+          const code = matchCode[1].toUpperCase();
+          const rest = baseText.replace(new RegExp(`^${code}\\s*[:\\-]?\\s*`, 'i'), '').trim();
+          if (!rest || rest.length < 8) {
+            const foundItem = items.find(
+              (ci) =>
+                ci.habilidade &&
+                (ci.habilidade.toUpperCase().includes(code) || (ci.aprendizagem && ci.aprendizagem.toUpperCase().includes(code))) &&
+                ((ci.aprendizagem && ci.aprendizagem.length > 20) || (ci.habilidade && ci.habilidade.length > 20))
+            );
+            if (foundItem) {
+              const desc = (foundItem.aprendizagem || foundItem.habilidade || '')
+                .replace(new RegExp(`^${code}\\s*[:\\-]?\\s*`, 'i'), '')
+                .trim();
+              if (desc && desc.length > 5) {
+                formatted = opts.includeSkillCodes ? `${code} - ${desc}` : desc;
+              }
             }
+          } else {
+            formatted = opts.includeSkillCodes ? `${code} - ${rest}` : rest;
           }
-        } else {
-          return `${code} - ${rest}`;
+        }
+        if (!formatted) {
+          formatted = baseText;
         }
       }
 
-      return baseText;
+      if (!opts.includeSkillCodes) {
+        const stripped = stripSkillCodesFromText(formatted);
+        return stripped || formatted;
+      }
+      return formatted;
     };
 
     const formatWeekDataForSubject = (
@@ -1041,6 +1121,28 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
       const renderUl = (list: string[], emptyText = 'Não se aplica') =>
         list.length > 0 ? `<ul>` + list.map((v) => `<li style="margin-bottom: 2pt;">${v}</li>`).join('') + `</ul>` : emptyText;
 
+      const renderAeUl = (lessons: any[], rawExtractor?: (l: any) => string) => {
+        const entries: Array<{ text: string; priority: LessonPriorityInfo | null }> = [];
+        const byText = new Map<string, number>();
+        lessons.forEach((l) => {
+          const raw = rawExtractor ? rawExtractor(l) : getFormattedSkillWithCodeAndText(l);
+          const text = opts.includeSkillCodes ? raw : stripSkillCodesFromText(raw);
+          if (!text) return;
+          const priority = analyzeLessonPriority(l, selectedSegment, planSubject);
+          const existingIdx = byText.get(text);
+          if (existingIdx !== undefined) {
+            if (priority && (!entries[existingIdx].priority || priority.tier < entries[existingIdx].priority!.tier)) {
+              entries[existingIdx].priority = priority;
+            }
+          } else {
+            byText.set(text, entries.length);
+            entries.push({ text, priority });
+          }
+        });
+        if (entries.length === 0) return 'Não se aplica';
+        return `<ul>` + entries.map((e) => renderAeListItem(e.text, e.priority, opts)).join('') + `</ul>`;
+      };
+
       if (subjectLower.includes('projeto de vida')) {
         const firstRaw = weekLessons[0]?.raw || {};
         const uniqueLessonsList = buildUniqueLessonEntries(weekLessons);
@@ -1052,9 +1154,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
         if (firstRaw.atitude) conteudosHtml += `<p style="margin: 2pt 0 2pt 0;"><strong>Atitude:</strong> ${firstRaw.atitude}</p>`;
         if (firstRaw.pratica) conteudosHtml += `<p style="margin: 2pt 0 0 0;"><strong>Prática:</strong> ${firstRaw.pratica}</p>`;
 
-        const uniqueAEs = Array.from(new Set(weekLessons.map((l) => getFormattedSkillWithCodeAndText(l)).filter(Boolean)));
         const uniqueObjectives = Array.from(new Set(weekLessons.map((l) => sanitizeTextForBloom(l.raw?.compreensao || l.objetivos || '')).filter(Boolean)));
-        return { ae: renderUl(uniqueAEs), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
+        return { ae: renderAeUl(weekLessons), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
       }
 
       if (subjectLower.includes('tecnologia')) {
@@ -1068,9 +1169,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
         if (firstRaw.formato) conteudosHtml += `<p style="margin: 2pt 0 2pt 0;"><strong>Formato:</strong> ${firstRaw.formato}</p>`;
         if (firstRaw.entrega) conteudosHtml += `<p style="margin: 2pt 0 0 0;"><strong>Entrega Esperada:</strong> ${firstRaw.entrega}</p>`;
 
-        const uniqueAEs = Array.from(new Set(weekLessons.map((l) => getFormattedSkillWithCodeAndText(l)).filter(Boolean)));
         const uniqueObjectives = Array.from(new Set(weekLessons.map((l) => sanitizeTextForBloom(l.raw?.objetivo || l.objetivos || '')).filter(Boolean)));
-        return { ae: renderUl(uniqueAEs), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
+        return { ae: renderAeUl(weekLessons), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
       }
 
       if (subjectLower.includes('orientação de estudos') || subjectLower.includes('estudos')) {
@@ -1084,9 +1184,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
         if (firstRaw.eixo) conteudosHtml += `<p style="margin: 2pt 0 2pt 0;"><strong>Eixo Temático:</strong> ${firstRaw.eixo}</p>`;
         if (firstRaw.plataforma) conteudosHtml += `<p style="margin: 2pt 0 0 0;"><strong>Plataforma:</strong> ${firstRaw.plataforma}</p>`;
 
-        const uniqueAEs = Array.from(new Set(weekLessons.map((l) => getFormattedSkillWithCodeAndText(l)).filter(Boolean)));
         const uniqueObjectives = Array.from(new Set(weekLessons.map((l) => sanitizeTextForBloom(l.raw?.objetivos || l.objetivos || '')).filter(Boolean)));
-        return { ae: renderUl(uniqueAEs), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
+        return { ae: renderAeUl(weekLessons), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
       }
 
       if (subjectLower.includes('finanças') || subjectLower.includes('financeira')) {
@@ -1099,9 +1198,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
         if (firstRaw.unidadeTematica) conteudosHtml += `<p style="margin: 4pt 0 2pt 0;"><strong>Unidade Temática:</strong> ${firstRaw.unidadeTematica}</p>`;
         if (firstRaw.objetoConhecimento) conteudosHtml += `<p style="margin: 2pt 0 0 0;"><strong>Objeto de Conhecimento:</strong> ${firstRaw.objetoConhecimento}</p>`;
 
-        const uniqueAEs = Array.from(new Set(weekLessons.map((l) => getFormattedSkillWithCodeAndText(l)).filter(Boolean)));
         const uniqueObjectives = Array.from(new Set(weekLessons.map((l) => sanitizeTextForBloom(l.raw?.objetivos || l.objetivos || '')).filter(Boolean)));
-        return { ae: renderUl(uniqueAEs), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
+        return { ae: renderAeUl(weekLessons), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
       }
 
       if (subjectLower.includes('redação') || subjectLower.includes('leitura')) {
@@ -1110,9 +1208,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
           `<strong style="color: #002060;">Aulas da Semana:</strong><ul style="margin: 2pt 0 0 0; padding-left: 14pt; list-style-type: disc;">` +
           uniqueLessonsList.map((item) => `<li style="margin-bottom: 2pt;">${item}</li>`).join('') +
           `</ul>`;
-        const uniqueAEs = Array.from(new Set(weekLessons.map((l) => getFormattedSkillWithCodeAndText(l)).filter(Boolean)));
         const uniqueObjectives = Array.from(new Set(weekLessons.map((l) => sanitizeTextForBloom(l.objetivos || '')).filter(Boolean)));
-        return { ae: renderUl(uniqueAEs), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
+        return { ae: renderAeUl(weekLessons), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
       }
 
       if (subjectLower.includes('aprofundamento') || subjectLower.includes('itinerario') || subjectLower.includes('itinerário')) {
@@ -1121,9 +1218,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
           `<strong style="color: #002060;">Aulas do Aprofundamento:</strong><ul style="margin: 2pt 0 4pt 0; padding-left: 14pt; list-style-type: disc;">` +
           uniqueLessonsList.map((item) => `<li style="margin-bottom: 2pt;">${item}</li>`).join('') +
           `</ul>`;
-        const uniqueAEs = Array.from(new Set(weekLessons.map((l) => getFormattedSkillWithCodeAndText(l)).filter(Boolean)));
         const uniqueObjectives = Array.from(new Set(weekLessons.map((l) => sanitizeTextForBloom(l.objetivos || l.raw?.objetivos || '')).filter(Boolean)));
-        return { ae: renderUl(uniqueAEs), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
+        return { ae: renderAeUl(weekLessons), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
       }
 
       if (
@@ -1142,9 +1238,8 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
           `<strong style="color: #002060;">${headerLabel}</strong><ul style="margin: 2pt 0 4pt 0; padding-left: 14pt; list-style-type: disc;">` +
           uniqueLessonsList.map((item) => `<li style="margin-bottom: 2pt;">${item}</li>`).join('') +
           `</ul>`;
-        const uniqueAEs = Array.from(new Set(weekLessons.map((l) => l.aprendizagem || getFormattedSkillWithCodeAndText(l)).filter(Boolean)));
         const uniqueObjectives = Array.from(new Set(weekLessons.map((l) => sanitizeTextForBloom(l.objetivos || '')).filter(Boolean)));
-        return { ae: renderUl(uniqueAEs), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
+        return { ae: renderAeUl(weekLessons, (l) => l.aprendizagem || getFormattedSkillWithCodeAndText(l)), conteudos: conteudosHtml, acoes: renderUl(uniqueObjectives) };
       }
 
       return { ae: defaultAe, conteudos: defaultConteudos, acoes: defaultAcoes };
@@ -1166,19 +1261,29 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
       }
 
       const aulasEscopo = getAulasMaterialDigital(weekLessons, planBimester, calendarIdx + 1);
-      const uniqueAEs: string[] = [];
+      const aeEntries: Array<{ text: string; priority: LessonPriorityInfo | null }> = [];
+      const aeIndexByText = new Map<string, number>();
       weekLessons.forEach((l) => {
         const text = getFormattedSkillWithCodeAndText(l);
         if (!text) return;
+        const priority = analyzeLessonPriority(l, selectedSegment, planSubject);
         const lines = text.split('\n').map((line) => line.replace(/^[•\s\-\*]+/, '').trim()).filter(Boolean);
         lines.forEach((line) => {
-          if (!uniqueAEs.includes(line)) uniqueAEs.push(line);
+          const existingIdx = aeIndexByText.get(line);
+          if (existingIdx !== undefined) {
+            if (priority && (!aeEntries[existingIdx].priority || priority.tier < aeEntries[existingIdx].priority!.tier)) {
+              aeEntries[existingIdx].priority = priority;
+            }
+          } else {
+            aeIndexByText.set(line, aeEntries.length);
+            aeEntries.push({ text: line, priority });
+          }
         });
       });
 
       const aeHtml =
-        uniqueAEs.length > 0
-          ? `<ul>` + uniqueAEs.map((ae) => `<li>${ae}</li>`).join('') + `</ul>`
+        aeEntries.length > 0
+          ? `<ul>` + aeEntries.map((entry) => renderAeListItem(entry.text, entry.priority, opts)).join('') + `</ul>`
           : '<p>Nenhuma Aprendizagem Essencial selecionada.</p>';
 
       const uniqueContents: string[] = [];
@@ -1261,6 +1366,7 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
       }
 
       const formatted = formatWeekDataForSubject(weekLessons, planSubject, aeHtml, conteudosHtml, acoesBloomHtml);
+      const finalAcoes = opts.includeSkillCodes ? formatted.acoes : stripSkillCodesFromText(formatted.acoes);
       return {
         semana: calendarIdx + 1,
         periodo: getWeekPeriod(planBimester, calendarIdx, academicYear),
@@ -1269,8 +1375,9 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
         avaliacao: getPertinentEvaluation(weekContentLower, estrategiaSelected, calendarIdx),
         ae: formatted.ae,
         estrategia: estrategiaSelected,
-        acoes_bloom: formatted.acoes,
+        acoes_bloom: finalAcoes,
         lessons: weekLessons,
+        prioritySummary: buildWeekPrioritySummary(weekLessons, selectedSegment, planSubject),
       };
     };
 
@@ -1534,7 +1641,9 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
           fullWeeks,
           trabalhosDate,
           avaliacoesDate,
-          academicYear
+          academicYear,
+          opts,
+          regionalUnit
         )
       : buildDocumentHTML(
           schoolName,
@@ -1546,7 +1655,9 @@ export function generateBimesterPlan(params: GeneratePlanParams): GeneratedPlanR
           fullWeeks,
           trabalhosDate,
           avaliacoesDate,
-          academicYear
+          academicYear,
+          opts,
+          regionalUnit
         );
 
   return { docHtml, fullWeeks };

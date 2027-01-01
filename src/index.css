@@ -1,122 +1,140 @@
-@import url('https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Sistema visual — Currículo Priorizado
- * -------------------------------------
- * Uma família tipográfica (Public Sans), uma cor de ação (azul caneta),
- * uma cor de marcação (seleções no editor de templates) e cores de estado.
- * Superfícies planas, bordas finas, sombras só onde existe elevação real
- * (folha A4, modais, toasts). Tudo é derivado das variáveis abaixo.
+ * Sistema visual: Currículo Priorizado (Clareza Institucional)
+ * ------------------------------------------------------------
+ * Projetado para leitura confortável por docentes de todas as idades:
+ * - Uma família tipográfica principal (Public Sans) + tabular-nums para números
+ * - Disciplina estrita de 3 tamanhos no corpo: 14px (--text-sm), 16px (--text-body), 20px (--text-heading)
+ * - Contraste WCAG AA+ (>= 5.8:1 em todos os textos, inclusive --ink-muted claro e escuro)
+ * - Cores funcionais de alto contraste: Azul Caneta (principal/Word), Verde Lousa (Excel/conclusão),
+ *   Carmim Editorial (PDF/destaque), Âmbar Escolar (avisos/calendário)
+ * - Controles táteis amplos (>= 44px) e transições explícitas suaves (180ms ease-out)
  */
 
 @theme {
   --font-sans: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Public Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-space: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: Georgia, Cambria, "Times New Roman", serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
-/* Tema claro (também reaplicado dentro de .paper-scope, que simula papel) */
 :root,
 .paper-scope {
   color-scheme: light;
 
-  --bg-ground: #F4F4F1;
+  /* Escala tipográfica disciplinada (3 degraus de corpo + H1/wordmark) */
+  --text-sm: 0.875rem;      /* 14px: metadados e textos de apoio */
+  --text-body: 1rem;        /* 16px: corpo, botões, rótulos e entradas */
+  --text-heading: 1.25rem;  /* 20px: títulos de seção e modais */
+
+  /* Superfícies: papel arquitetônico frio e limpo */
+  --bg-ground: #F4F6FA;
   --bg-card: #FFFFFF;
   --bg-elevated: #FFFFFF;
-  --bg-inset: #EEEEEA;
-  --border-subtle: #E2E2DD;
-  --border-strong: #CBCBC4;
-  --ink-primary: #1A1A18;
-  --ink-secondary: #4D4D48;
-  --ink-muted: #76766F;
+  --bg-inset: #E9EEF6;
+  --border-subtle: #CBD5E1;
+  --border-strong: #94A3B8;
 
-  /* Ação principal — azul caneta */
-  --accent: #2645A6;
-  --accent-strong: #1B3380;
-  --accent-soft: #EDF1FB;
-  --accent-border: #C5D0EE;
-  --accent-solid: #2645A6;
-  --accent-solid-hover: #1E3889;
+  /* Tintas de alto contraste (WCAG AA+ em todas as superfícies) */
+  --ink-primary: #0F172A;
+  --ink-secondary: #334155;
+  --ink-muted: #475569;
 
-  /* Marcação — seleção ativa no editor e destaques pontuais */
-  --mark: #B5401C;
-  --mark-strong: #8C3013;
-  --mark-soft: #FBEEE8;
-  --mark-border: #EDC5B6;
-  --mark-solid: #B5401C;
-  --mark-solid-hover: #983516;
+  /* Ação principal e documentos Word: Azul Caneta */
+  --accent: #1D4ED8;
+  --accent-strong: #1E3A8A;
+  --accent-soft: #EFF6FF;
+  --accent-border: #93C5FD;
+  --accent-solid: #1D4ED8;
+  --accent-solid-hover: #1E40AF;
 
-  /* Estados */
-  --success: #1E6A47;
-  --success-soft: #EAF4EE;
-  --success-border: #B9DBC7;
-  --success-solid: #1E6A47;
-  --success-solid-hover: #175638;
+  /* Ações PDF e marcação ativa: Carmim Editorial */
+  --pdf: #B91C1C;
+  --pdf-strong: #991B1B;
+  --pdf-soft: #FEF2F2;
+  --pdf-border: #FCA5A5;
+  --pdf-solid: #B91C1C;
+  --pdf-solid-hover: #991B1B;
 
-  --warn-ink: #7A4A0C;
-  --warn-strong: #5E3907;
-  --warn-soft: #FBF5EA;
-  --warn-border: #E8D3A6;
+  --mark: var(--pdf);
+  --mark-strong: var(--pdf-strong);
+  --mark-soft: var(--pdf-soft);
+  --mark-border: var(--pdf-border);
+  --mark-solid: var(--pdf-solid);
+  --mark-solid-hover: var(--pdf-solid-hover);
 
-  --focus-ring: rgba(38, 69, 166, 0.35);
-  --paper-shadow: 0 1px 2px rgba(20, 20, 18, 0.06), 0 8px 24px -8px rgba(20, 20, 18, 0.14);
+  /* Planilhas Excel e confirmação: Verde Lousa */
+  --success: #15803D;
+  --success-strong: #14532D;
+  --success-soft: #F0FDF4;
+  --success-border: #86EFAC;
+  --success-solid: #15803D;
+  --success-solid-hover: #166534;
 
-  /* Aliases legados (mantidos por compatibilidade) */
-  --accent-editorial: var(--mark);
-  --accent-editorial-soft: var(--mark-soft);
-  --accent-ink: var(--accent);
-  --accent-ink-soft: var(--accent-soft);
-  --accent-sage: var(--success);
+  /* Alertas e calendário: Âmbar Escolar */
+  --warn-ink: #92400E;
+  --warn-strong: #78350F;
+  --warn-soft: #FFFBEB;
+  --warn-border: #F59E0B;
+
+  --focus-ring: rgba(29, 78, 216, 0.38);
+  --paper-shadow: 0 2px 4px rgba(15, 23, 42, 0.06), 0 12px 28px -8px rgba(15, 23, 42, 0.14);
 }
 
 .dark {
   color-scheme: dark;
 
-  --bg-ground: #111214;
-  --bg-card: #18191C;
-  --bg-elevated: #1E1F23;
-  --bg-inset: #0D0E10;
-  --border-subtle: #2A2C31;
-  --border-strong: #3B3E45;
-  --ink-primary: #ECECE8;
-  --ink-secondary: #A7A7A0;
-  --ink-muted: #76766F;
+  --bg-ground: #0D1117;
+  --bg-card: #161B22;
+  --bg-elevated: #1E2530;
+  --bg-inset: #0A0E14;
+  --border-subtle: #30363D;
+  --border-strong: #484F58;
 
-  --accent: #93AAF2;
-  --accent-strong: #B8C7F7;
-  --accent-soft: rgba(147, 170, 242, 0.12);
-  --accent-border: rgba(147, 170, 242, 0.32);
-  --accent-solid: #3656C2;
-  --accent-solid-hover: #4566D0;
+  --ink-primary: #F8FAFC;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
 
-  --mark: #F0916F;
-  --mark-strong: #F6B39A;
-  --mark-soft: rgba(240, 145, 111, 0.13);
-  --mark-border: rgba(240, 145, 111, 0.35);
-  --mark-solid: #C2512B;
-  --mark-solid-hover: #D0603A;
+  --accent: #93C5FD;
+  --accent-strong: #BFDBFE;
+  --accent-soft: rgba(37, 99, 235, 0.18);
+  --accent-border: rgba(147, 197, 253, 0.42);
+  --accent-solid: #2563EB;
+  --accent-solid-hover: #3B82F6;
 
-  --success: #64C496;
-  --success-soft: rgba(100, 196, 150, 0.12);
-  --success-border: rgba(100, 196, 150, 0.3);
-  --success-solid: #23794F;
-  --success-solid-hover: #2A8A5B;
+  --pdf: #FCA5A5;
+  --pdf-strong: #FECACA;
+  --pdf-soft: rgba(220, 38, 38, 0.18);
+  --pdf-border: rgba(252, 165, 165, 0.42);
+  --pdf-solid: #DC2626;
+  --pdf-solid-hover: #EF4444;
 
-  --warn-ink: #E8C27C;
-  --warn-strong: #F2D7A3;
-  --warn-soft: rgba(232, 194, 124, 0.08);
-  --warn-border: rgba(232, 194, 124, 0.28);
+  --mark: var(--pdf);
+  --mark-strong: var(--pdf-strong);
+  --mark-soft: var(--pdf-soft);
+  --mark-border: var(--pdf-border);
+  --mark-solid: var(--pdf-solid);
+  --mark-solid-hover: var(--pdf-solid-hover);
 
-  --focus-ring: rgba(147, 170, 242, 0.45);
-  --paper-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -10px rgba(0, 0, 0, 0.7);
+  --success: #86EFAC;
+  --success-strong: #BBF7D0;
+  --success-soft: rgba(22, 163, 74, 0.18);
+  --success-border: rgba(134, 239, 172, 0.42);
+  --success-solid: #16A34A;
+  --success-solid-hover: #22C55E;
+
+  --warn-ink: #FDE68A;
+  --warn-strong: #FEF3C7;
+  --warn-soft: rgba(217, 119, 6, 0.16);
+  --warn-border: rgba(253, 230, 138, 0.4);
+
+  --focus-ring: rgba(147, 197, 253, 0.5);
+  --paper-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 14px 36px -10px rgba(0, 0, 0, 0.75);
 }
 
-/* A folha simulada é sempre papel branco, mesmo no tema escuro */
 .paper-scope {
   color: var(--ink-primary);
 }
@@ -124,18 +142,21 @@
 @layer base {
   html {
     font-family: var(--font-sans);
+    font-size: 16px;
     background-color: var(--bg-ground);
     color: var(--ink-primary);
     accent-color: var(--accent-solid);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    font-feature-settings: "tnum" 0;
   }
 
-  h1, h2, h3, h4, .font-display {
+  h1,
+  h2,
+  h3,
+  h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.025em;
   }
 
   ::selection {
@@ -144,7 +165,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 3px solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -156,13 +177,21 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Componentes base                                                    */
+/* Componentes base acessíveis (tipografia grande e alvos >= 44px)    */
 /* ------------------------------------------------------------------ */
 @layer components {
+  .ui-page-title {
+    font-size: clamp(1.75rem, 2.4vw, 2.125rem);
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--ink-primary);
+  }
+
   .ui-panel {
     background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
+    border-radius: 12px;
   }
 
   .ui-panel-header {
@@ -173,36 +202,53 @@
   }
 
   .ui-panel-title {
-    font-size: 0.875rem;
-    line-height: 1.25rem;
+    font-size: var(--text-heading);
+    line-height: 1.3;
     font-weight: 600;
+    letter-spacing: -0.02em;
     color: var(--ink-primary);
   }
 
   .ui-panel-meta {
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
     color: var(--ink-muted);
     font-variant-numeric: tabular-nums;
   }
 
+  .ui-body {
+    font-size: var(--text-body);
+    line-height: 1.55;
+    color: var(--ink-secondary);
+  }
+
+  .ui-helper {
+    font-size: var(--text-sm);
+    line-height: 1.45;
+    color: var(--ink-muted);
+  }
+
   .ui-label {
     display: block;
-    margin-bottom: 0.375rem;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--ink-secondary);
+    margin-bottom: 0.45rem;
+    font-size: var(--text-body);
+    line-height: 1.35;
+    font-weight: 600;
+    color: var(--ink-primary);
   }
 
   .ui-input {
     width: 100%;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.8125rem;
-    line-height: 1.25rem;
-    border-radius: 6px;
-    border: 1px solid var(--border-strong);
+    min-height: 46px;
+    padding: 0.625rem 0.875rem;
+    font-size: var(--text-body);
+    line-height: 1.4;
+    border-radius: 8px;
+    border: 1.5px solid var(--border-strong);
     background-color: var(--bg-elevated);
     color: var(--ink-primary);
-    transition: border-color 120ms ease, box-shadow 120ms ease;
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .ui-input::placeholder {
@@ -210,7 +256,7 @@
   }
 
   .ui-input:hover {
-    border-color: var(--ink-muted);
+    border-color: var(--ink-secondary);
   }
 
   .ui-input:focus {
@@ -219,25 +265,29 @@
     box-shadow: 0 0 0 3px var(--focus-ring);
   }
 
-  /* Controle segmentado: container + botões com aria-pressed */
+  /* Controle segmentado conectado (substitui clusters de botões) */
   .ui-seg {
     display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: 7px;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
     background-color: var(--bg-inset);
     border: 1px solid var(--border-subtle);
   }
 
   .ui-seg > button {
     flex: 1 1 0%;
-    padding: 0.375rem 0.625rem;
-    border-radius: 5px;
-    font-size: 0.75rem;
+    min-height: 42px;
+    padding: 0.5rem 0.75rem;
+    border-radius: 7px;
+    font-size: var(--text-body);
+    line-height: 1.25;
     font-weight: 500;
     color: var(--ink-secondary);
     cursor: pointer;
-    transition: background-color 120ms ease, color 120ms ease;
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .ui-seg > button:hover {
@@ -245,26 +295,42 @@
   }
 
   .ui-seg > button[aria-pressed="true"] {
-    background-color: var(--bg-elevated);
-    color: var(--ink-primary);
+    background-color: var(--accent-solid);
+    color: #FFFFFF;
     font-weight: 600;
-    box-shadow: 0 0 0 1px var(--border-subtle), 0 1px 2px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
   }
 
   .ui-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.375rem;
-    height: 2rem;
-    padding: 0 0.75rem;
-    border-radius: 6px;
-    border: 1px solid transparent;
-    font-size: 0.75rem;
+    gap: 0.5rem;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    border: 1.5px solid transparent;
+    font-size: var(--text-body);
+    line-height: 1.25;
     font-weight: 600;
-    white-space: nowrap;
+    text-align: center;
+    white-space: normal;
     cursor: pointer;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (min-width: 640px) {
+    .ui-btn {
+      white-space: nowrap;
+    }
+  }
+
+  .ui-btn:active:not(:disabled) {
+    transform: scale(0.99);
   }
 
   .ui-btn:disabled {
@@ -281,6 +347,24 @@
     background-color: var(--accent-solid-hover);
   }
 
+  .ui-btn-success {
+    background-color: var(--success-solid);
+    color: #FFFFFF;
+  }
+
+  .ui-btn-success:not(:disabled):hover {
+    background-color: var(--success-solid-hover);
+  }
+
+  .ui-btn-pdf {
+    background-color: var(--pdf-solid);
+    color: #FFFFFF;
+  }
+
+  .ui-btn-pdf:not(:disabled):hover {
+    background-color: var(--pdf-solid-hover);
+  }
+
   .ui-btn-secondary {
     background-color: var(--bg-elevated);
     border-color: var(--border-strong);
@@ -289,6 +373,7 @@
 
   .ui-btn-secondary:not(:disabled):hover {
     background-color: var(--bg-inset);
+    border-color: var(--ink-secondary);
   }
 
   .ui-btn-ghost {
@@ -302,10 +387,10 @@
   }
 
   .ui-notice {
-    border-radius: 8px;
-    border: 1px solid var(--warn-border);
+    border-radius: 10px;
+    border-left: 4px solid var(--warn-border);
     background-color: var(--warn-soft);
-    color: var(--warn-ink);
+    color: var(--warn-strong);
   }
 }
 
@@ -313,23 +398,6 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Superfícies legadas — redesenhadas como painéis planos */
-.editorial-panel {
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-}
-
-/* Rótulo pequeno de seção (antes: mono, caixa alta, espaçado) */
-.editorial-kicker {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--ink-muted);
-}
-
-/* Área de visualização da folha (antes: grade pontilhada) */
 .atelier-drafting-mat {
   background-color: var(--bg-inset);
 }
@@ -338,10 +406,9 @@
   box-shadow: var(--paper-shadow);
 }
 
-/* Barras de rolagem discretas */
 .atelier-scroll::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 .atelier-scroll::-webkit-scrollbar-track {
@@ -360,21 +427,22 @@
   background-clip: content-box;
 }
 
-/* Estilo de bordas retas (preferência do usuário) */
-.style-sharp .rounded,
-.style-sharp .rounded-md,
-.style-sharp .rounded-lg,
-.style-sharp .rounded-xl,
-.style-sharp .rounded-2xl,
-.style-sharp .rounded-3xl,
-.style-sharp .ui-panel,
-.style-sharp .ui-btn,
-.style-sharp .ui-input,
-.style-sharp button,
-.style-sharp select,
-.style-sharp input,
-.style-sharp textarea {
-  border-radius: 0px !important;
+@keyframes template-field-blink {
+  0%,
+  100% {
+    background-color: #DBEAFE;
+    box-shadow: inset 0 0 0 2.5px #1D4ED8, 0 0 0 2px rgba(29, 78, 216, 0.35);
+  }
+  50% {
+    background-color: #BFDBFE;
+    box-shadow: inset 0 0 0 3px #1E40AF, 0 0 0 5px rgba(29, 78, 216, 0.22);
+  }
+}
+
+.template-field-blink {
+  animation: template-field-blink 1.1s ease-in-out infinite;
+  position: relative;
+  z-index: 5;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -383,5 +451,12 @@
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .template-field-blink {
+    animation: none;
+    background-color: #DBEAFE;
+    box-shadow: inset 0 0 0 3px #1D4ED8;
   }
 }

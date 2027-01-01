@@ -1,5 +1,5 @@
 import React from 'react';
-import { Inbox, Loader2 } from 'lucide-react';
+import { Inbox, Loader2, Sparkles } from 'lucide-react';
 import {
   FUNDAMENTAL_DIVERSIFICADA_SUBJECTS,
   FUNDAMENTAL_FGB_SUBJECTS,
@@ -13,6 +13,15 @@ import {
   hasOfficial2027SubjectData,
 } from '../../features/curriculum/curriculumMappers';
 import { getWeeksForBimestre } from '../../lib/documentGenerator';
+import {
+  analyzeLessonPriority,
+  getPriorityExamForSegment,
+} from '../../features/curriculum/prioritySkills';
+import {
+  getFarolMatchesForLesson,
+  getProvaPaulistaFarol,
+  parseLessonNumber,
+} from '../../features/curriculum/provaPaulistaFarol';
 import { AcademicYear, CurriculumItem } from '../../types';
 
 export interface AvailableLessonsPanelProps {
@@ -26,12 +35,14 @@ export interface AvailableLessonsPanelProps {
   lessons: CurriculumItem[];
   selectedPlanLessons: Set<string>;
   isGeneratingPlan: boolean;
+  highlightPrioritySkills?: boolean;
+  includeSkillCodes?: boolean;
+  showProvaPaulistaFarol?: boolean;
   onSelectAll: (lessons: CurriculumItem[]) => void;
   onDeselectAll: (lessons: CurriculumItem[]) => void;
   onToggleLesson: (key: string) => void;
   onGeneratePlan: () => void;
   onSwitchTo2026?: () => void;
-  onSwitchToUpload?: () => void;
 }
 
 export function AvailableLessonsPanel({
@@ -45,12 +56,14 @@ export function AvailableLessonsPanel({
   lessons,
   selectedPlanLessons,
   isGeneratingPlan,
+  highlightPrioritySkills = true,
+  includeSkillCodes = true,
+  showProvaPaulistaFarol = true,
   onSelectAll,
   onDeselectAll,
   onToggleLesson,
   onGeneratePlan,
   onSwitchTo2026,
-  onSwitchToUpload,
 }: AvailableLessonsPanelProps) {
   const isConstruction =
     dataSource === 'oficial' &&
@@ -92,165 +105,193 @@ export function AvailableLessonsPanel({
         : 'Ensino Técnico';
 
     return (
-      <div className="ui-notice p-5 text-left space-y-3">
-        <div className="space-y-1">
-          <span className="text-[11px] font-semibold text-[var(--warn-ink)] block">
-            Base 2027 &middot; {categoryLabel}
-          </span>
-          <h4 className="font-semibold text-[var(--warn-strong)] text-sm">
-            Sistema sendo atualizado em breve
-          </h4>
-        </div>
-        <p className="text-xs text-[var(--warn-strong)] leading-relaxed">
-          O arquivo oficial de 2027 para <strong>{planSubject}</strong> ({categoryLabel}) ainda não foi publicado na
-          base do sistema. Nenhuma aula de 2026 foi exibida para evitar mistura de matrizes.
+      <section className="ui-notice p-5 text-left space-y-4">
+        <h2 className="text-[20px] font-semibold text-[var(--warn-strong)]">
+          Base 2027 de {planSubject} em atualização
+        </h2>
+        <p className="text-[16px] text-[var(--warn-strong)] leading-relaxed">
+          O material oficial de 2027 para <strong>{planSubject}</strong> ({categoryLabel}) ainda não foi integrado. Você pode usar a base de 2026 enquanto isso.
         </p>
-        {(onSwitchTo2026 || onSwitchToUpload) && (
-          <div className="flex flex-col gap-2 pt-1">
-            {onSwitchTo2026 && (
-              <button
-                type="button"
-                onClick={onSwitchTo2026}
-                className="ui-btn ui-btn-primary w-full h-9"
-              >
-                Usar base de 2026
-              </button>
-            )}
-            {onSwitchToUpload && (
-              <button
-                type="button"
-                onClick={onSwitchToUpload}
-                className="ui-btn ui-btn-secondary w-full h-9"
-              >
-                Importar Planilha Própria
-              </button>
-            )}
+        {onSwitchTo2026 && (
+          <div className="flex flex-col gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onSwitchTo2026}
+              className="ui-btn ui-btn-primary w-full"
+            >
+              Usar base de 2026
+            </button>
           </div>
         )}
-      </div>
+      </section>
     );
   }
 
   if (isConstruction) {
     return (
-      <div className="ui-notice p-5 text-left space-y-2.5">
-        <h4 className="font-semibold text-[var(--warn-strong)] text-sm">
-          Matriz em integração
-        </h4>
-        <p className="text-xs text-[var(--warn-strong)] leading-relaxed">
-          A matriz oficial de <strong>{planSubject}</strong> para o{' '}
-          {selectedSegment === 'ENSINO FUNDAMENTAL ANOS FINAIS' ? 'Ensino Fundamental' : 'Ensino Médio'} está em
-          preparação.
+      <section className="ui-notice p-5 text-left space-y-3">
+        <h2 className="text-[20px] font-semibold text-[var(--warn-strong)]">
+          Matriz de {planSubject} em preparação
+        </h2>
+        <p className="text-[16px] text-[var(--warn-strong)] leading-relaxed">
+          A matriz oficial desta disciplina está em integração e será disponibilizada em breve.
         </p>
-        <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed bg-[var(--bg-elevated)] p-2.5 rounded-md border border-[var(--warn-border)]">
-          <strong>Dica:</strong> use a opção <strong>Planilha própria</strong> acima para importar o escopo desta
-          disciplina agora mesmo.
-        </p>
-      </div>
+      </section>
     );
   }
 
   const keyPrefix = dataSource === 'oficial' ? 'oficial|' : 'upload|';
-  const activeSelectedCount = Array.from(selectedPlanLessons).filter((k: string) => k.startsWith(keyPrefix)).length;
+  const activeSelectedCount = Array.from(selectedPlanLessons).filter((k: string) =>
+    k.startsWith(keyPrefix)
+  ).length;
   const weeksCount = getWeeksForBimestre(planBimester, academicYear).length;
+  const examName = getPriorityExamForSegment(selectedSegment);
+  const lessonPriorities = lessons.map((lesson) =>
+    analyzeLessonPriority(lesson, selectedSegment, planSubject)
+  );
+  const priorityCount = lessonPriorities.filter(Boolean).length;
+  const farol = showProvaPaulistaFarol
+    ? getProvaPaulistaFarol(planSubject, planGrade || '', planBimester, academicYear)
+    : null;
 
   return (
-    <section className="ui-panel overflow-hidden flex flex-col h-[440px]">
-      <div className="bg-[var(--bg-inset)] border-b border-[var(--border-subtle)] px-4 py-3 shrink-0 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="ui-panel-title">Aulas do bimestre</h3>
-          <span className="text-[11px] text-[var(--ink-muted)] tabular-nums">
-            {activeSelectedCount} de {lessons.length} selecionadas
-          </span>
+    <section className="ui-panel overflow-hidden flex flex-col max-h-[540px]">
+      <div className="bg-[var(--bg-inset)] border-b border-[var(--border-subtle)] px-5 py-4 shrink-0 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="ui-panel-title">Aulas do bimestre</h2>
+            <p className="text-[14px] text-[var(--ink-muted)] tabular-nums mt-0.5">
+              {activeSelectedCount} de {lessons.length} selecionadas
+              {highlightPrioritySkills && priorityCount > 0 && (
+                <span className="text-[#92400E] font-semibold">
+                  {' '}· {priorityCount} prioritária(s) {examName}
+                </span>
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSelectAll(lessons)}
+              className="ui-btn ui-btn-secondary px-3"
+            >
+              Marcar todas
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeselectAll(lessons)}
+              className="ui-btn ui-btn-ghost px-3"
+            >
+              Limpar
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => onSelectAll(lessons)}
-            className="ui-btn ui-btn-secondary h-7 px-2.5 text-[11px]"
-          >
-            Todas
-          </button>
-          <button
-            type="button"
-            onClick={() => onDeselectAll(lessons)}
-            className="ui-btn ui-btn-ghost h-7 px-2 text-[11px]"
-          >
-            Limpar
-          </button>
-        </div>
+        {farol && (
+          <div className="rounded-lg border border-[#93C5FD] bg-[#EFF6FF] dark:bg-blue-950/50 dark:border-blue-700 px-3 py-2 text-[14px] font-semibold text-[#1E3A8A] dark:text-blue-200 leading-snug">
+            Farol da Prova Paulista disponível · {farol.totalQuestoes} questões ({farol.blocos.length} AEs)
+          </div>
+        )}
       </div>
 
       <div className="overflow-y-auto atelier-scroll divide-y divide-[var(--border-subtle)] flex-1 bg-[var(--bg-card)]">
         {lessons.length > 0 ? (
-          lessons.map((lesson) => {
-            const key = dataSource === 'oficial' ? `oficial|${lesson.id}` : `upload|${planSubject}|${lesson.rowIdx}`;
+          lessons.map((lesson, idx) => {
+            const key =
+              dataSource === 'oficial'
+                ? `oficial|${lesson.id}`
+                : `upload|${planSubject}|${lesson.rowIdx}`;
             const isChecked = selectedPlanLessons.has(key);
+            const priority = lessonPriorities[idx];
+            const badgeCode =
+              includeSkillCodes && priority && priority.codes.length > 0
+                ? ` · ${priority.codes[0]}`
+                : '';
+            const lessonNum = parseLessonNumber(lesson);
+            const farolMatches = farol ? getFarolMatchesForLesson(farol, lessonNum) : [];
+            const uniqueFarolAEs = Array.from(new Set(farolMatches.map((m) => m.aeCode)));
             return (
-              <div
+              <label
                 key={key}
-                onClick={() => onToggleLesson(key)}
-                className={`px-3.5 py-2.5 text-xs text-left cursor-pointer transition-colors flex gap-2.5 items-start ${
+                className={`px-5 py-3.5 text-left cursor-pointer transition-colors flex gap-3.5 items-start ${
                   isChecked
-                    ? 'bg-[var(--accent-soft)] hover:brightness-97'
+                    ? 'bg-[var(--accent-soft)]'
                     : 'bg-transparent hover:bg-[var(--bg-inset)]'
                 }`}
               >
                 <input
                   type="checkbox"
                   checked={isChecked}
-                  onChange={() => {}}
-                  className="mt-0.5 rounded border-[var(--border-strong)] cursor-pointer shrink-0"
+                  onChange={() => onToggleLesson(key)}
+                  className="mt-1 w-5 h-5 rounded border-[var(--border-strong)] cursor-pointer shrink-0"
                 />
-                <div className="min-w-0 space-y-0.5">
-                  <div className="font-medium text-[var(--ink-primary)] flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 bg-[var(--bg-inset)] text-[var(--ink-secondary)] rounded shrink-0 tabular-nums border border-[var(--border-subtle)]">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[16px] leading-snug text-[var(--ink-primary)] flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[var(--accent)] tabular-nums">
                       {lesson.aula}
                     </span>
-                    <span className="line-clamp-1">{lesson.titulo}</span>
+                    <span className="font-medium">{lesson.titulo}</span>
+                    {highlightPrioritySkills && priority && (
+                      <span
+                        title={priority.focus || `Habilidade prioritária para o ${priority.exam}`}
+                        className="inline-flex items-center px-2 py-0.5 rounded border text-[13px] font-bold bg-[#FEF3C7] text-[#92400E] border-[#F59E0B] leading-tight"
+                      >
+                        ★ {priority.exam}{badgeCode}
+                      </span>
+                    )}
+                    {uniqueFarolAEs.length > 0 && (
+                      <span
+                        title={`Avaliada no Farol da Prova Paulista (${uniqueFarolAEs.join(', ')})`}
+                        className="inline-flex items-center px-2 py-0.5 rounded border text-[13px] font-semibold bg-[#EFF6FF] text-[#1E3A8A] border-[#93C5FD] dark:bg-blue-950/60 dark:text-blue-200 dark:border-blue-700 leading-tight"
+                      >
+                        Prova Paulista · {uniqueFarolAEs.join(', ')}
+                      </span>
+                    )}
                   </div>
-                  <p className="text-[11px] text-[var(--ink-muted)] line-clamp-1">
+                  <p className="text-[14px] text-[var(--ink-muted)] line-clamp-2 leading-snug">
                     {lesson.conteudo}
                   </p>
                 </div>
-              </div>
+              </label>
             );
           })
         ) : (
-          <div className="p-8 text-center text-[var(--ink-muted)] text-xs flex flex-col items-center justify-center h-full gap-2">
-            <Inbox className="h-6 w-6 opacity-50" />
+          <div className="p-8 text-center text-[var(--ink-muted)] text-[16px] flex flex-col items-center justify-center gap-3">
+            <Inbox className="h-8 w-8 opacity-60" aria-hidden="true" />
             {dataSource === 'oficial' && academicYear === '2027' && availableGrades2027.length > 0 ? (
-              <span className="leading-relaxed">
-                O arquivo de 2027 de <strong>{planSubject}</strong> não possui aulas para{' '}
+              <p className="leading-relaxed">
+                O material de 2027 de <strong>{planSubject}</strong> não possui aulas para{' '}
                 <strong>{planGrade || 'esta série'}</strong>. Séries disponíveis:{' '}
                 <strong>{availableGrades2027.join(', ')}</strong>.
-              </span>
+              </p>
             ) : (
-              <span>Nenhuma aula disponível para os filtros selecionados.</span>
+              <p>Nenhuma aula disponível para os filtros selecionados.</p>
             )}
           </div>
         )}
       </div>
 
-      <div className="bg-[var(--bg-card)] border-t border-[var(--border-subtle)] p-4 shrink-0 space-y-2">
+      <div className="bg-[var(--bg-card)] border-t border-[var(--border-subtle)] p-5 shrink-0 space-y-2.5">
         <button
           type="button"
           onClick={onGeneratePlan}
           disabled={isGeneratingPlan || lessons.length === 0 || activeSelectedCount === 0}
-          className="ui-btn ui-btn-primary w-full h-10 text-[13px]"
+          className="ui-btn ui-btn-primary w-full min-h-[52px] text-[16px] font-bold"
         >
           {isGeneratingPlan ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-5 w-5 animate-spin" />
               <span>Gerando plano…</span>
             </>
           ) : (
-            <span>Gerar plano</span>
+            <>
+              <Sparkles className="h-5 w-5" aria-hidden="true" />
+              <span>Gerar plano de ensino</span>
+            </>
           )}
         </button>
-        <div className="text-[11px] text-[var(--ink-muted)] text-center tabular-nums">
-          {activeSelectedCount} aula(s) · {weeksCount} semanas
-        </div>
+        <p className="text-[14px] text-[var(--ink-muted)] text-center tabular-nums">
+          {activeSelectedCount} aula(s) distribuídas em {weeksCount} semanas
+        </p>
       </div>
     </section>
   );

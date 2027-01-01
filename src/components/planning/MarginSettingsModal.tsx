@@ -10,6 +10,24 @@ export interface MarginSettingsModalProps {
   onClose: () => void;
 }
 
+const PRESETS = [
+  {
+    id: 'economica',
+    label: 'Econômica (1,27 cm)',
+    values: { top: 1.27, bottom: 1.27, left: 1.27, right: 1.27 },
+  },
+  {
+    id: 'padrao',
+    label: 'Padrão (2,0 cm)',
+    values: { top: 2.0, bottom: 2.0, left: 2.0, right: 2.0 },
+  },
+  {
+    id: 'abnt',
+    label: 'ABNT (2,5 / 3,0 cm)',
+    values: { top: 2.5, bottom: 2.5, left: 3.0, right: 3.0 },
+  },
+] as const;
+
 export function MarginSettingsModal({
   isOpen,
   marginSettings,
@@ -23,32 +41,37 @@ export function MarginSettingsModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/55 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+          className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="margins-modal-title"
         >
           <motion.div
             initial={{ scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.97, opacity: 0 }}
-            className="bg-[var(--bg-card)] rounded-lg shadow-xl border border-[var(--border-subtle)] max-w-md w-full overflow-hidden text-[var(--ink-primary)]"
+            className="bg-[var(--bg-card)] rounded-xl shadow-2xl border border-[var(--border-subtle)] max-w-lg w-full overflow-hidden text-[var(--ink-primary)]"
           >
             <div className="px-6 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
-              <h3 className="text-base font-semibold tracking-tight">Margens da folha A4</h3>
+              <h2 id="margins-modal-title" className="text-[20px] font-semibold tracking-[-0.02em]">
+                Margens da folha A4
+              </h2>
               <button
                 type="button"
                 onClick={onClose}
-                className="ui-btn ui-btn-ghost w-8 px-0"
+                className="ui-btn ui-btn-ghost w-11 px-0"
                 aria-label="Fechar"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="p-6 space-y-5">
-              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                Defina as quatro margens em centímetros. Os valores são aplicados na visualização, na cópia para Google Docs e nas exportações em DOCX, HTML e PDF.
+              <p className="text-[16px] text-[var(--ink-secondary)] leading-relaxed">
+                Defina as quatro margens em centímetros. Os valores são aplicados na visualização, no Word, no PDF e na impressão.
               </p>
 
-              <div className="grid grid-cols-2 gap-3.5 bg-[var(--bg-inset)] p-4 rounded-md border border-[var(--border-subtle)]">
+              <div className="grid grid-cols-2 gap-4 bg-[var(--bg-inset)] p-4 rounded-lg">
                 {(
                   [
                     { key: 'top', label: 'Superior (cm)' },
@@ -56,74 +79,63 @@ export function MarginSettingsModal({
                     { key: 'left', label: 'Esquerda (cm)' },
                     { key: 'right', label: 'Direita (cm)' },
                   ] as const
-                ).map(({ key, label }) => (
-                  <div key={key}>
-                    <label className="ui-label">{label}</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0.5"
-                      max="5"
-                      value={marginSettings[key]}
-                      onChange={(e) =>
-                        onChangeMargins((prev) => ({
-                          ...prev,
-                          [key]: parseFloat(e.target.value) || 0,
-                        }))
-                      }
-                      className="ui-input font-medium tabular-nums"
-                    />
-                  </div>
-                ))}
+                ).map(({ key, label }) => {
+                  const inputId = `margin-input-${key}`;
+                  return (
+                    <div key={key}>
+                      <label htmlFor={inputId} className="ui-label">
+                        {label}
+                      </label>
+                      <input
+                        id={inputId}
+                        type="number"
+                        step="0.1"
+                        min="0.5"
+                        max="5"
+                        value={marginSettings[key]}
+                        onChange={(e) =>
+                          onChangeMargins((prev) => ({
+                            ...prev,
+                            [key]: parseFloat(e.target.value) || 0,
+                          }))
+                        }
+                        className="ui-input font-medium tabular-nums"
+                      />
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="space-y-2">
-                <span className="ui-label mb-1">Predefinições</span>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onChangeMargins({ top: 1.27, bottom: 1.27, left: 1.27, right: 1.27 })}
-                    className={`ui-btn ${
-                      marginSettings.top === 1.27 && marginSettings.left === 1.27
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                        : 'ui-btn-secondary'
-                    }`}
-                  >
-                    Econômica (1,27 cm)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeMargins({ top: 2.0, bottom: 2.0, left: 2.0, right: 2.0 })}
-                    className={`ui-btn ${
-                      marginSettings.top === 2.0 && marginSettings.left === 2.0
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                        : 'ui-btn-secondary'
-                    }`}
-                  >
-                    Padrão (2,0 cm)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeMargins({ top: 2.5, bottom: 2.5, left: 3.0, right: 3.0 })}
-                    className={`ui-btn ${
-                      marginSettings.top === 2.5 && marginSettings.left === 3.0
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                        : 'ui-btn-secondary'
-                    }`}
-                  >
-                    ABNT (2,5 / 3,0 cm)
-                  </button>
+                <span className="ui-label">Predefinições rápidas</span>
+                <div role="group" aria-label="Predefinições de margem" className="ui-seg flex-col sm:flex-row">
+                  {PRESETS.map((preset) => {
+                    const isSelected =
+                      marginSettings.top === preset.values.top &&
+                      marginSettings.left === preset.values.left;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => onChangeMargins({ ...preset.values })}
+                        className="tabular-nums"
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
 
-            <div className="px-6 py-3.5 bg-[var(--bg-inset)] border-t border-[var(--border-subtle)] flex justify-end">
+            <div className="px-6 py-4 bg-[var(--bg-inset)] border-t border-[var(--border-subtle)] flex justify-end">
               <button
                 type="button"
                 onClick={onClose}
                 className="ui-btn ui-btn-primary"
               >
-                Concluir
+                Aplicar e fechar
               </button>
             </div>
           </motion.div>

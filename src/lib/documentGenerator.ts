@@ -3,8 +3,324 @@ import {
   getBimestreDateRange as getCalendarBimestreDateRange,
   getWeeksForBimestre as getCalendarWeeksForBimestre,
 } from '../features/calendar/academicCalendar';
-import { AcademicYear } from '../types';
+import { AcademicYear, PlanDisplayOptions, PriorityExam } from '../types';
+import {
+  analyzeLessonPriority,
+  getPriorityExamForSegment,
+  stripSkillCodesFromText,
+} from '../features/curriculum/prioritySkills';
 import { sanitizePreviewHtml } from './sanitizePreviewHtml';
+import {
+  applyTopicFormattingToCellHtml,
+  formatTopicListHtml,
+} from '../features/documents/topicFormatting';
+import {
+  getFarolSummaryForWeek,
+  getProvaPaulistaFarol,
+} from '../features/curriculum/provaPaulistaFarol';
+
+export const CAMPINAS_BLOOM_ITEMS: ReadonlyArray<{ title: string; verbs: string }> = [
+  {
+    title: '1. Conhecimento/Memorizar: Verbos:',
+    verbs: 'enumerar, definir, descrever, identificar, denominar, listar, nomear, combinar, realçar, apontar, relembrar, recordar, relacionar, reproduzir, solucionar, declarar, distinguir, rotular, memorizar, ordenar e reconhecer.',
+  },
+  {
+    title: '2. Compreensão: Verbos:',
+    verbs: 'alterar, construir, converter, decodificar, defender, definir, descrever, distinguir, discriminar, estimar, explicar, generalizar, dar exemplos, ilustrar, inferir, reformular, prever, reescrever, resolver, resumir, classificar, discutir, identificar, interpretar, reconhecer, redefinir, selecionar, situar e traduzir.',
+  },
+  {
+    title: '3. Aplicação: Verbos:',
+    verbs: 'aplicar, alterar, programar, demonstrar, desenvolver, descobrir, dramatizar, empregar, ilustrar, interpretar, manipular, modificar, operacionalizar, organizar, prever, preparar, produzir, relatar, resolver, transferir, usar, construir, esboçar, escolher, escrever, operar e praticar.',
+  },
+  {
+    title: '4. Análise: Verbos:',
+    verbs: 'analisar, reduzir, classificar, comparar, contrastar, determinar, deduzir, diagramar, distinguir, diferenciar, identificar, ilustrar, apontar, inferir, relacionar, selecionar, separar, subdividir, calcular, discriminar, examinar, experimentar, testar, esquematizar e questionar.',
+  },
+  {
+    title: '5. Criar/Síntese: Verbos:',
+    verbs: 'categorizar, combinar, compilar, compor, conceber, construir, criar, desenhar, elaborar, estabelecer, explicar, formular, generalizar, inventar, modificar, organizar, originar, planejar, propor, reorganizar, relacionar, revisar, reescrever, resumir, sistematizar, escrever, desenvolver, estruturar, montar e projetar.',
+  },
+  {
+    title: '6. Avaliação: Verbos:',
+    verbs: 'Avaliar, averiguar, escolher, comparar, concluir, contrastar, criticar, decidir, defender, discriminar, explicar, interpretar, justificar, relatar, resolver, resumir, apoiar, validar, escrever um review sobre, detectar, estimar, julgar e selecionar.',
+  },
+];
+
+export const CAMPINAS_STRATEGIES_LEFT: ReadonlyArray<{ code: string; text: string }> = [
+  { code: 'A-', text: 'Aula expositiva com discussão pautada no material digital;' },
+  { code: 'B-', text: 'Aula de estudo dirigido pautada no recurso do material impresso;' },
+  { code: 'C-', text: 'Estudo dirigido;' },
+  { code: 'D-', text: 'Estudo de caso (análise criteriosa e minuciosa de uma situação)' },
+  { code: 'E-', text: 'Aprendizagem baseada em problemas;' },
+  { code: 'F-', text: 'Brainstorm (chuva de ideias)' },
+  { code: 'G-', text: 'Mapa mental;' },
+  { code: 'H-', text: 'Mapa conceitual;' },
+  { code: 'I-', text: 'Gamificação;' },
+];
+
+export const CAMPINAS_STRATEGIES_RIGHT: ReadonlyArray<{ code: string; text: string }> = [
+  { code: 'J-', text: 'Rotação por estações;' },
+  { code: 'K-', text: 'Aula prática;' },
+  { code: 'L-', text: 'Sala de aula invertida;' },
+  { code: 'M-', text: 'Philips 66 (análise e discussão em grupo);' },
+  { code: 'N-', text: 'Estudo do meio;' },
+  { code: 'O-', text: 'Seminário;' },
+  { code: 'P-', text: 'Construção de painel;' },
+  { code: 'Q-', text: 'Dimensão lúdica e cultural (danças, brincadeiras, lutas e adaptações dos esportes tradicionais.)' },
+  { code: 'R-', text: 'Outros (Especificar)' },
+];
+
+export const CAMPINAS_REFERENCES: ReadonlyArray<{ prefix: string; bold: string; suffix: string }> = [
+  {
+    prefix: 'BLOOM, B. S. et al. ',
+    bold: 'Taxonomy of educational objectives',
+    suffix: '. New York: David Mckay, 1956. 262 p.',
+  },
+  {
+    prefix: 'FERRAZ, Ana Paula do C. M. e BELHOT, Renato V.. ',
+    bold: 'Taxonomia de Bloom: revisão teórica e apresentação das adequações do instrumento para definição de objetivos instrucionais',
+    suffix: '. Gest. Prod., São Carlos, v. 17, n. 2, p. 421-431, 2010.',
+  },
+];
+
+export function getCampinasBimestreDateRange(bimestre: string, academicYear: AcademicYear = '2026'): string {
+  if (academicYear === '2027') {
+    return getCalendarBimestreDateRange(bimestre, '2027');
+  }
+  if (bimestre === '1º Bimestre') return '1º (02/02 a 10/04/2026)';
+  if (bimestre === '2º Bimestre') return '2º (23/04 a 08/07/2026)';
+  if (bimestre === '3º Bimestre') return '3º (24/07 a 02/10/2026)';
+  return '4º (05/10 a 18/12/2026)';
+}
+
+export function getCampinasCalendarDatesLines(
+  bimestre: string,
+  academicYear: AcademicYear = '2026'
+): { weeksLabel: string; lines: string[] } {
+  const weeksLabel =
+    academicYear === '2027'
+      ? bimestre === '4º Bimestre'
+        ? '12 semanas'
+        : '11 semanas'
+      : bimestre === '4º Bimestre'
+      ? '11 semanas'
+      : '10 semanas';
+
+  if (academicYear === '2027') {
+    if (bimestre === '1º Bimestre') {
+      return {
+        weeksLabel,
+        lines: [
+          '11 semanas (11/02/2027 a 23/04/2027)',
+          'FERIADOS E PONTO FACULTATIVO: 26/03/2027 (Sexta-feira Santa); 21/04/2027 (Tiradentes)',
+          'PROVA PAULISTA 1º BIMESTRE (Previsão): 05 a 09/04/2027',
+          'RECUPERAÇÃO E CONSOLIDAÇÃO: 12 a 23/04/2027',
+        ],
+      };
+    }
+    if (bimestre === '2º Bimestre') {
+      return {
+        weeksLabel,
+        lines: [
+          '11 semanas (26/04/2027 a 06/07/2027)',
+          'FERIADOS E PONTO FACULTATIVO: 01/05/2027 (Dia do Trabalho); 27/05/2027 (Corpus Christi)',
+          'PROVA PAULISTA 2º BIMESTRE (Previsão): 21 a 25/06/2027',
+          'RECUPERAÇÃO E FECHAMENTO: 28/06 a 06/07/2027',
+        ],
+      };
+    }
+    if (bimestre === '4º Bimestre') {
+      return {
+        weeksLabel,
+        lines: [
+          '12 semanas (06/10/2027 a 22/12/2027)',
+          '12/10/2027 = Feriado Nacional (N. Sra. Aparecida)',
+          '15/10/2027 = Feriado Escolar (Dia do Professor)',
+          '02/11/2027 = Feriado Nacional (Finados)',
+          '15/11/2027 = Feriado Nacional (Proclamação da República)',
+          '22 a 26/11/2027 = Avaliações Externas / SARESP e Provão Paulista (Previsão)',
+          '06 a 17/12/2027 = Recuperação Intensiva e Recuperação Final SEDUC',
+          '20 a 22/12/2027 = Conselho de Classe Final e Encerramento do Ano Letivo (22/12/2027)',
+        ],
+      };
+    }
+    return {
+      weeksLabel,
+      lines: [
+        '11 semanas (26/07/2027 a 05/10/2027)',
+        'FERIADOS E PONTO FACULTATIVO: 07/09/2027 (Independência do Brasil)',
+        'RECUPERAÇÃO E APROFUNDAMENTO: 26 a 30/07/2027',
+        'PROVA PAULISTA 3º BIMESTRE (Previsão): 20 a 24/09/2027',
+        'DEVOLUTIVA E FECHAMENTO: 27/09 a 05/10/2027',
+      ],
+    };
+  }
+
+  if (bimestre === '1º Bimestre') {
+    return {
+      weeksLabel,
+      lines: [
+        'FERIADOS E PONTO FACULTATIVO: 17/02/2026; 03/04/2026',
+        'OMASP: 09 a 13/03/2026',
+        'PROVA PAULISTA 1º BIMESTRE: 23 a 27/03/2026',
+      ],
+    };
+  }
+  if (bimestre === '2º Bimestre') {
+    return {
+      weeksLabel,
+      lines: [
+        'FERIADOS E PONTO FACULTATIVO: 01/05/2026; 04 e 05/06/2026; 09/07/2026',
+        'OMASP: 18 a 22/05/2026',
+        'PROVA PAULISTA 2º BIMESTRE: 15 a 19/06/2026',
+      ],
+    };
+  }
+  if (bimestre === '4º Bimestre') {
+    return {
+      weeksLabel,
+      lines: [
+        '11 semanas',
+        'Datas:',
+        '12/10 = Feriado Nacional',
+        '13/10 = Catavento e Museu da Lingua Portuguesa (?) – Anos Finais',
+        '15/10 = Feriado Escolar',
+        '20/10 = Simulado Provão Paulista e ENEM (Para o Ensino Médio)',
+        '23/10 = Jardim do Conhecimento/Feira',
+        '29 (Linguagens e CN) e 30/10/2026 (Matemática e CH) = SARESP 9º ano (Impresso)',
+        '02/11 = Feriado Nacional',
+        '04 e 05/11/2026 = Provão Paulista Seriado 3ª serie',
+        '10 e 11/11/2026 = Provão Paulista Seriado 2ª serie',
+        '12 e 13/11/2026 = Provão Paulista Seriado 1ª serie',
+        '18 (Linguagens e CN) e 19/11/2026 (Matemática e CH) = SARESP 6º ano (Digital)',
+        '20/11 = Feriado Nacional',
+        '26 (Linguagens e CN) e 27/11/2026 (Matemática e CH) = SARESP 7º ano (Digital)',
+        '28/11 = Feriado Escolar Dia do Servidor Publico',
+        '30/11 (Linguagens e CN) e 01/12/2026 (Matemática e CH) = SARESP 8º ano (Digital)',
+        '02/12 e (Linguagens e CN) 03/12/2026 = Reposição SARESP',
+        '07, 08 e 09/12 = Recuperação Semestral da SEDUC',
+        '08/12 = Feriado Municipal',
+      ],
+    };
+  }
+  return {
+    weeksLabel,
+    lines: [
+      'FERIADOS E PONTO FACULTATIVO: 07/09/2026',
+      'RECUPERAÇÃO E APROFUNDAMENTO: 27 a 30/07/2026',
+      'PROVA DE RECUPERAÇÃO: 03 a 07/08/2026',
+      'OLISP: 24 a 28/08/2026',
+      'PROVA PAULISTA 3º BIMESTRE: 21 a 25/09/2026',
+    ],
+  };
+}
+
+export function extractCampinasGlobalAndPriorityAEs(
+  semanas: any[],
+  segmento: string,
+  componente: string,
+  options: {
+    hasDisplayOptions: boolean;
+    showPriorityHighlights: boolean;
+    includeSkillCodes: boolean;
+  }
+): {
+  globalAEs: string[];
+  priorityGlobalAEs: Set<string>;
+  prioritySummaryMap: Map<string, { code: string; description: string; focus?: string }>;
+  priorityWeeksCount: number;
+} {
+  const { hasDisplayOptions, showPriorityHighlights, includeSkillCodes } = options;
+  const globalAEs: string[] = [];
+  const priorityGlobalAEs = new Set<string>();
+  const prioritySummaryMap = new Map<string, { code: string; description: string; focus?: string }>();
+  let priorityWeeksCount = 0;
+
+  semanas.forEach((s) => {
+    if (hasDisplayOptions && s.prioritySummary && s.prioritySummary.lessonCount > 0) {
+      priorityWeeksCount++;
+    }
+    if (s.ae) {
+      const matches = String(s.ae).matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g);
+      for (const match of matches) {
+        const rawInner = match[1];
+        const isMarkedPriority = /Prioritária\s+(?:SARESP|Provão Paulista)/i.test(rawInner);
+        const withoutBadge = hasDisplayOptions
+          ? rawInner.replace(/<span[^>]*>★\s*Prioritária\s+(?:SARESP|Provão Paulista)<\/span>/gi, '')
+          : rawInner;
+        let text = withoutBadge
+          .replace(/<[^>]*>/g, '')
+          .replace(/sistematização\s+e\s+checagem\s+de\s+retenção\s+(dos|de)?\s*conteúdos\.?/gi, '')
+          .replace(/como\s+o\s+ensino\s+(está\s+sendo|é)\s+aplicado[^\.\n;]*/gi, '')
+          .replace(/\brevisão\b/gi, 'Síntese')
+          .trim();
+        if (hasDisplayOptions && !includeSkillCodes) {
+          text = stripSkillCodesFromText(text);
+        }
+        if (
+          text &&
+          !globalAEs.includes(text) &&
+          text !== 'Não se aplica' &&
+          !text.toLowerCase().includes('nenhuma aprendizagem') &&
+          !text.toLowerCase().includes('lembrar') &&
+          !text.toLowerCase().includes('conforme detalhado')
+        ) {
+          globalAEs.push(text);
+          if (hasDisplayOptions && isMarkedPriority) {
+            priorityGlobalAEs.add(text);
+          }
+        } else if (hasDisplayOptions && text && isMarkedPriority) {
+          priorityGlobalAEs.add(text);
+        }
+      }
+    }
+    if (s.lessons && Array.isArray(s.lessons)) {
+      s.lessons.forEach((l: any) => {
+        let text = (l.aprendizagem || l.habilidade || l.raw?.habilidadeTexto || '').trim();
+        const priorityInfo = hasDisplayOptions ? analyzeLessonPriority(l, segmento, componente) : null;
+        if (hasDisplayOptions && !includeSkillCodes) {
+          text = stripSkillCodesFromText(text);
+        }
+        if (
+          text &&
+          !globalAEs.includes(text) &&
+          text !== 'Não se aplica' &&
+          !text.toLowerCase().includes('desenvolvimento e aplicação prática das habilidades essenciais') &&
+          !text.toLowerCase().includes('nenhuma aprendizagem')
+        ) {
+          globalAEs.push(text);
+        }
+        if (hasDisplayOptions && priorityInfo) {
+          if (text) priorityGlobalAEs.add(text);
+          const desc = stripSkillCodesFromText(String(l.aprendizagem || l.titulo || '').trim());
+          if (priorityInfo.codes.length > 0) {
+            priorityInfo.codes.forEach((code) => {
+              if (!prioritySummaryMap.has(code)) {
+                prioritySummaryMap.set(code, { code, description: desc, focus: priorityInfo.focus });
+              }
+            });
+          } else if (desc) {
+            const key = desc.slice(0, 60).toLowerCase();
+            if (!prioritySummaryMap.has(key)) {
+              prioritySummaryMap.set(key, { code: '', description: desc, focus: priorityInfo.focus });
+            }
+          }
+        }
+      });
+    }
+  });
+
+  if (hasDisplayOptions && showPriorityHighlights && prioritySummaryMap.size === 0) {
+    priorityGlobalAEs.forEach((aeText) => {
+      const key = aeText.slice(0, 60).toLowerCase();
+      if (!prioritySummaryMap.has(key)) {
+        prioritySummaryMap.set(key, { code: '', description: aeText });
+      }
+    });
+  }
+
+  return { globalAEs, priorityGlobalAEs, prioritySummaryMap, priorityWeeksCount };
+}
 
 function escapeHtml(value: unknown): string {
   if (value == null) return '';
@@ -155,83 +471,76 @@ export function buildDocumentHTML(
   semanas: any[],
   _trabalhosDate?: string,
   _avaliacoesDate?: string,
-  academicYear: AcademicYear = '2026'
+  academicYear: AcademicYear = '2026',
+  displayOptions?: PlanDisplayOptions,
+  diretoria?: string
 ) {
+  const hasDisplayOptions = displayOptions !== undefined;
+  const showPriorityHighlights = hasDisplayOptions ? displayOptions.highlightPrioritySkills !== false : false;
+  const includeSkillCodes = hasDisplayOptions ? displayOptions.includeSkillCodes !== false : true;
+  const useTopicMarkers = hasDisplayOptions ? displayOptions.useTopicMarkersAndNumbering !== false : false;
+  const showBloomReference = hasDisplayOptions ? displayOptions.showBloomReference !== false : true;
+  const showStrategiesLegend = hasDisplayOptions ? displayOptions.showStrategiesLegend !== false : true;
+  const showCalendarDates = hasDisplayOptions ? displayOptions.showCalendarDates !== false : true;
+  const showReferences = hasDisplayOptions ? displayOptions.showReferences !== false : true;
+  const showProvaPaulistaFarol = hasDisplayOptions ? displayOptions.showProvaPaulistaFarol !== false : false;
+
+  const examName: PriorityExam = getPriorityExamForSegment(segmento);
+  const farol = showProvaPaulistaFarol
+    ? getProvaPaulistaFarol(componente, serie, bimestre, academicYear)
+    : null;
+
   // Extract unique AEs for the global AEs block from week list and lessons
-  const globalAEs: string[] = [];
-  semanas.forEach(s => {
-    if (s.ae) {
-      const matches = String(s.ae).matchAll(/<li>(.*?)<\/li>/g);
-      for (const match of matches) {
-        const text = match[1]
-          .replace(/<[^>]*>/g, '')
-          .replace(/sistematização\s+e\s+checagem\s+de\s+retenção\s+(dos|de)?\s*conteúdos\.?/gi, '')
-          .replace(/como\s+o\s+ensino\s+(está\s+sendo|é)\s+aplicado[^\.\n;]*/gi, '')
-          .replace(/\brevisão\b/gi, 'Síntese')
-          .trim();
-        if (
-          text &&
-          !globalAEs.includes(text) &&
-          text !== 'Não se aplica' &&
-          !text.toLowerCase().includes('nenhuma aprendizagem') &&
-          !text.toLowerCase().includes('lembrar') &&
-          !text.toLowerCase().includes('conforme detalhado')
-        ) {
-          globalAEs.push(text);
-        }
-      }
-    }
-    if (s.lessons && Array.isArray(s.lessons)) {
-      s.lessons.forEach((l: any) => {
-        const text = (l.aprendizagem || l.habilidade || l.raw?.habilidadeTexto || '').trim();
-        if (
-          text &&
-          !globalAEs.includes(text) &&
-          text !== 'Não se aplica' &&
-          !text.toLowerCase().includes('desenvolvimento e aplicação prática das habilidades essenciais') &&
-          !text.toLowerCase().includes('nenhuma aprendizagem')
-        ) {
-          globalAEs.push(text);
-        }
-      });
-    }
-  });
+  const { globalAEs, priorityGlobalAEs, prioritySummaryMap, priorityWeeksCount } =
+    extractCampinasGlobalAndPriorityAEs(semanas, segmento, componente, {
+      hasDisplayOptions,
+      showPriorityHighlights,
+      includeSkillCodes,
+    });
 
-  const getBimestreDateRange = (bim: string) => {
-    if (academicYear === '2027') {
-      return getCalendarBimestreDateRange(bim, '2027');
-    }
-    if (bim === '1º Bimestre') return '1º (02/02 a 10/04/2026)';
-    if (bim === '2º Bimestre') return '2º (23/04 a 08/07/2026)';
-    if (bim === '3º Bimestre') return '3º (24/07 a 02/10/2026)';
-    return '4º (05/10 a 18/12/2026)';
-  };
-
-  const safeEscolaUpper = escapeHtml(String(escola || '').toUpperCase());
-  const safeDocenteUpper = escapeHtml(String(docente || '').toUpperCase());
+  const safeDiretoriaUpper = escapeHtml(String(diretoria || '').trim().toUpperCase());
+  const safeEscolaUpper = escapeHtml(String(escola || '').trim().toUpperCase());
+  const safeDocenteUpper = escapeHtml(String(docente || '').trim().toUpperCase());
   const safeSegmentoUpper = escapeHtml(String(segmento || '').toUpperCase());
   const safeComponenteUpper = escapeHtml(String(componente || '').toUpperCase());
   const safeSerieUpper = escapeHtml(String(serie || '').toUpperCase());
-  const safeBimestreRange = escapeHtml(getBimestreDateRange(bimestre));
+  const safeBimestreRange = escapeHtml(getCampinasBimestreDateRange(bimestre, academicYear));
   const safeAcademicYear = escapeHtml(academicYear);
 
   const tableRows = semanas.map((s, idx) => {
     const cleanConteudos = String(s.conteudos || '')
       .replace(/atividade\s+verificadora(\s+de\s+aprendizagem)?/gi, '')
       .replace(/Atividade\s+Verificadora(\s+de\s+Aprendizagem)?/gi, '')
-      .replace(/<\/?li>\s*<\/?li>/gi, '')
-      .replace(/<li>\s*:\s*<\/li>/gi, '')
+      .replace(/<li[^>]*>\s*(?::\s*)?<\/li>/gi, '')
       .trim();
 
     const estrategiaVerificacaoTexto = s.estrategia_verificacao || getVerificationStrategy(cleanConteudos ? cleanConteudos.toLowerCase() : '', s.estrategia || '', idx);
     const safePeriodo = escapeHtml(s.periodo || '');
     const safeAulasEscopo = escapeHtml(s.aulas_escopo || '');
-    const safeAeHtml = sanitizePreviewHtml(String(s.ae || ''));
-    const safeBloomHtml = sanitizePreviewHtml(String(s.acoes_bloom || ''));
-    const safeConteudosHtml = sanitizePreviewHtml(cleanConteudos || '');
-    const safeEstrategiaHtml = sanitizePreviewHtml(String(s.estrategia || ''));
+    const formatCell = (html: string, splitSemi = false) => {
+      const sanitized = sanitizePreviewHtml(html);
+      return hasDisplayOptions
+        ? applyTopicFormattingToCellHtml(sanitized, useTopicMarkers, splitSemi)
+        : sanitized;
+    };
+    const safeAeHtml = formatCell(
+      hasDisplayOptions && !includeSkillCodes ? stripSkillCodesFromText(String(s.ae || '')) : String(s.ae || ''),
+      true
+    );
+    const safeBloomHtml = formatCell(
+      hasDisplayOptions && !includeSkillCodes
+        ? stripSkillCodesFromText(String(s.acoes_bloom || ''))
+        : String(s.acoes_bloom || ''),
+      true
+    );
+    const safeConteudosHtml = formatCell(cleanConteudos || '', true);
+    const safeEstrategiaHtml = formatCell(String(s.estrategia || ''), false);
     const safeVerificacao = escapeHtml(estrategiaVerificacaoTexto);
-    const safeAvaliacaoHtml = sanitizePreviewHtml(String(s.avaliacao || ''));
+    const weekFarol = farol ? getFarolSummaryForWeek(farol, s.lessons) : null;
+    const farolFooterHtml = weekFarol
+      ? `<div style="margin-top: 4pt; padding: 3pt 4pt; background-color: #EFF6FF; border-left: 2.5px solid #1D4ED8; font-size: 9pt; color: #1E3A8A; line-height: 1.2;"><strong>Farol Prova Paulista:</strong> ${escapeHtml(weekFarol.shortText)}</div>`
+      : '';
+    const safeAvaliacaoHtml = formatCell(String(s.avaliacao || ''), false) + farolFooterHtml;
 
     // Standard official 2-column table template
     return `
@@ -335,14 +644,14 @@ export function buildDocumentHTML(
             </td>
             <td style="vertical-align: middle; border: none; padding: 0; text-align: center;">
               <div style="font-size: 10pt; font-weight: bold; line-height: 1.15; text-transform: uppercase; color: black; font-family: Cambria, Georgia, serif;">
-                SECRETARIA DE ESTADO DA EDUCAÇÃO DE SÃO PAULO – DIRETORIA DE ENSINO
+                SECRETARIA DE ESTADO DA EDUCAÇÃO DE SÃO PAULO
               </div>
-              <div style="font-size: 10.5pt; font-weight: bold; line-height: 1.15; margin-top: 2pt; text-transform: uppercase; color: black; font-family: Cambria, Georgia, serif;">
-                ${safeEscolaUpper || 'E.E. NOME DA UNIDADE ESCOLAR'}
-              </div>
-              <div style="font-size: 8.5pt; color: black; line-height: 1.15; margin-top: 2pt; font-family: Cambria, Georgia, serif;">
-                DIRETORIA DE ENSINO / UNIDADE REGIONAL DE ENSINO - SÃO PAULO
-              </div>
+              ${safeDiretoriaUpper ? `<div style="font-size: 8.5pt; color: black; line-height: 1.15; margin-top: 2pt; text-transform: uppercase; font-family: Cambria, Georgia, serif;">
+                ${safeDiretoriaUpper}
+              </div>` : ''}
+              ${safeEscolaUpper ? `<div style="font-size: 10.5pt; font-weight: bold; line-height: 1.15; margin-top: 2pt; text-transform: uppercase; color: black; font-family: Cambria, Georgia, serif;">
+                ${safeEscolaUpper}
+              </div>` : ''}
             </td>
           </tr>
         </table>
@@ -355,7 +664,7 @@ export function buildDocumentHTML(
           <tbody>
             <tr>
               <td colspan="3" style="border: 1pt solid black; padding: 5pt; text-align: center; font-weight: bold; font-size: 11pt; background-color: #ffc000; color: black; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                ${safeEscolaUpper || 'E.E. NOME DA UNIDADE ESCOLAR'}
+                ${safeEscolaUpper || '<strong>Unidade Escolar:</strong> &nbsp;'}
               </td>
             </tr>
             <tr>
@@ -373,7 +682,7 @@ export function buildDocumentHTML(
             </tr>
             <tr>
               <td style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                <strong>Docente:</strong> ${safeDocenteUpper || 'DOCENTE RESPONSÁVEL'}
+                <strong>Docente:</strong> ${safeDocenteUpper || (hasDisplayOptions ? '&nbsp;' : 'DOCENTE RESPONSÁVEL')}
               </td>
               <td style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
                 <strong>Ano Letivo:</strong> ${safeAcademicYear}
@@ -391,7 +700,9 @@ export function buildDocumentHTML(
             </tr>
             <tr>
               <td colspan="3" style="border: 1pt solid black; padding: 5pt; text-align: left; background-color: #ffc000; color: black; line-height: 1.25; font-size: 11pt; font-family: Cambria, 'Cambria Math', Georgia, serif;">
-                <strong>Datas:</strong><br />
+                ${hasDisplayOptions && !showCalendarDates ? (
+                  `<strong>${escapeHtml(academicYear === '2027' ? (bimestre === '4º Bimestre' ? '12 semanas' : '11 semanas') : (bimestre === '4º Bimestre' ? '11 semanas' : '10 semanas'))}</strong>`
+                ) : `<strong>Datas:</strong><br />
                 ${academicYear === '2027' ? (
                   bimestre === '1º Bimestre' ? `
                   11 semanas (11/02/2027 a 23/04/2027)<br />
@@ -454,7 +765,7 @@ export function buildDocumentHTML(
                   PROVA DE RECUPERAÇÃO: 03 a 07/08/2026<br />
                   OLISP: 24 a 28/08/2026<br />
                   PROVA PAULISTA 3º BIMESTRE: 21 a 25/09/2026
-                `)}
+                `)}`}
               </td>
             </tr>
           </tbody>
@@ -474,11 +785,113 @@ export function buildDocumentHTML(
           <tr>
             <td style="border: 1pt solid black; padding: 6pt; vertical-align: top;">
               <strong style="color: #002060; font-size: 11pt; display: block; margin-bottom: 4pt;">APRENDIZAGENS ESSENCIAIS (AE) DO BIMESTRE:</strong>
-              ${globalAEs.length > 0 ? `<ul style="margin: 0; padding-left: 15pt;">` + globalAEs.map(ae => `<li style="margin-bottom: 3pt; text-align: justify;">${escapeHtml(ae)}</li>`).join('') + `</ul>` : '<p style="margin: 0;">Conforme detalhado no cronograma semanal.</p>'}
+              ${globalAEs.length > 0 ? (hasDisplayOptions ? formatTopicListHtml(
+                globalAEs.map((ae) => {
+                  const isPriority = showPriorityHighlights && priorityGlobalAEs.has(ae);
+                  const badgeLabel = examName === 'Provão Paulista' ? '★ Provão Paulista' : '★ SARESP';
+                  return {
+                    html: escapeHtml(ae),
+                    isPriority,
+                    priorityBadgeHtml: isPriority
+                      ? `<span style="display: inline-block; background-color: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; border-radius: 3px; padding: 0 4pt; font-size: 8.5pt; font-weight: bold; margin-right: 4pt;">${badgeLabel}</span> `
+                      : undefined,
+                  };
+                }),
+                useTopicMarkers,
+                { listMargin: '0', itemMarginBottomPt: 4 }
+              ) : `<ul style="margin: 0; padding-left: 15pt;">` + globalAEs.map(ae => `<li style="margin-bottom: 3pt; text-align: justify;">${escapeHtml(ae)}</li>`).join('') + `</ul>`) : '<p style="margin: 0;">Conforme detalhado no cronograma semanal.</p>'}
             </td>
           </tr>
         </table>
-
+${hasDisplayOptions && showPriorityHighlights && prioritySummaryMap.size > 0 ? `
+        <!-- Priority Skills Summary Box (SARESP / Provão Paulista) -->
+        <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 8pt; margin-bottom: 0pt; border: 1pt solid #D97706; font-size: 10.5pt; line-height: 1.2; font-family: Cambria, 'Cambria Math', Georgia, serif;">
+          <tr>
+            <td style="background-color: #FEF3C7; border: 1pt solid #D97706; padding: 5pt 8pt; text-align: left; font-weight: bold; font-size: 10.5pt; color: #78350F; text-transform: uppercase;">
+              ★ ${examName === 'Provão Paulista'
+                ? 'HABILIDADES PRIORITÁRIAS PARA O PROVÃO PAULISTA / ENEM (ENSINO MÉDIO)'
+                : 'HABILIDADES PRIORITÁRIAS PARA O SARESP (ANOS FINAIS)'}
+            </td>
+          </tr>
+        </table>
+        <table border="1" style="width: 100%; border-collapse: collapse; margin-bottom: 12pt; border: 1pt solid #D97706; border-top: none; font-size: 10pt; line-height: 1.25; font-family: Cambria, 'Cambria Math', Georgia, serif;">
+          <tr>
+            <td style="border: 1pt solid #D97706; padding: 6pt 8pt; background-color: #FFFBEB; color: #1F2937; vertical-align: top;">
+              <p style="margin: 0 0 5pt 0; color: #78350F; font-size: 9.5pt;"><strong>Resumo do bimestre:</strong> ${prioritySummaryMap.size} habilidade(s) prioritária(s) identificada(s) nos planos oficiais${priorityWeeksCount > 0 ? ` · presente(s) em ${priorityWeeksCount} semana(s)` : ''}.</p>
+              ${formatTopicListHtml(
+                Array.from(prioritySummaryMap.values()).map((item) => {
+                  const codePrefix = includeSkillCodes && item.code ? `<strong>${escapeHtml(item.code)}</strong>: ` : '';
+                  const text = escapeHtml(item.description || item.focus || '');
+                  const focusSuffix = item.focus && item.description && item.description !== item.focus
+                    ? ` <span style="color: #92400E;">(${escapeHtml(item.focus)})</span>`
+                    : '';
+                  return { html: `${codePrefix}${text}${focusSuffix}` };
+                }),
+                useTopicMarkers,
+                { listMargin: '0', itemMarginBottomPt: 3 }
+              )}
+            </td>
+          </tr>
+        </table>
+` : ''}${farol ? `
+        <!-- Farol da Prova Paulista (Official SEDUC-SP) -->
+        <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 8pt; margin-bottom: 0pt; border: 1pt solid #1E3A8A; font-size: 10.5pt; line-height: 1.2; font-family: Cambria, 'Cambria Math', Georgia, serif;">
+          <tr>
+            <td style="background-color: #1E3A8A; border: 1pt solid #1E3A8A; padding: 5pt 8pt; text-align: left; font-weight: bold; font-size: 10.5pt; color: #FFFFFF; text-transform: uppercase;">
+              FAROL DA PROVA PAULISTA – ${escapeHtml(farol.disciplina.toUpperCase())} · ${escapeHtml(farol.serie.toUpperCase())} · ${escapeHtml(farol.bimestre.toUpperCase())} (${farol.totalQuestoes} QUESTÕES)
+            </td>
+          </tr>
+        </table>
+        <table border="1" style="width: 100%; border-collapse: collapse; margin-bottom: 12pt; border: 1pt solid #1D4ED8; border-top: none; font-size: 9.5pt; line-height: 1.25; font-family: Cambria, 'Cambria Math', Georgia, serif; table-layout: fixed;">
+          <colgroup>
+            <col width="15%" style="width: 15%;">
+            <col width="35%" style="width: 35%;">
+            <col width="50%" style="width: 50%;">
+          </colgroup>
+          <thead>
+            <tr>
+              <td colspan="3" style="background-color: #EFF6FF; border: 1pt solid #1D4ED8; padding: 4pt 6pt; color: #1E3A8A; font-size: 9pt;">
+                <strong>Alinhamento:</strong> ${escapeHtml(farol.alinhamentoExame)}. Priorize as Aprendizagens Essenciais com maior número de questões e verifique as aulas indicadas antes da aplicação${academicYear !== '2027' ? ' (Referência: Guia Oficial SEDUC-SP 2027)' : ''}.
+              </td>
+            </tr>
+            <tr style="background-color: #DBEAFE;">
+              <th style="border: 1pt solid #1D4ED8; padding: 4pt 6pt; text-align: center; font-weight: bold; color: #1E3A8A; font-size: 9pt;">AE / Peso</th>
+              <th style="border: 1pt solid #1D4ED8; padding: 4pt 6pt; text-align: left; font-weight: bold; color: #1E3A8A; font-size: 9pt;">Aprendizagem Essencial e Descritores</th>
+              <th style="border: 1pt solid #1D4ED8; padding: 4pt 6pt; text-align: left; font-weight: bold; color: #1E3A8A; font-size: 9pt;">Conteúdos Avaliados e Aulas</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${farol.blocos.map((bloco) => {
+              const qLabel = bloco.questoes === 1 ? '1 questão' : `${bloco.questoes} questões`;
+              const descritoresHtml = includeSkillCodes && bloco.descritores.length > 0
+                ? `<div style="margin-top: 4pt;">${bloco.descritores.map((d) => `<span style="display: inline-block; background-color: #DBEAFE; color: #1E3A8A; border: 1px solid #93C5FD; border-radius: 2px; padding: 0 3pt; font-size: 8pt; font-weight: bold; margin-right: 3pt;">${escapeHtml(d)}</span>`).join('')}</div>`
+                : '';
+              const conteudosHtml = formatTopicListHtml(
+                bloco.conteudos.map((c) => {
+                  const aulaPrefix = c.lessonNums.length === 1 ? 'Aula' : 'Aulas';
+                  return {
+                    html: `${escapeHtml(c.conteudoAvaliado)} <strong>(${aulaPrefix} ${escapeHtml(c.aulas)})</strong>`,
+                  };
+                }),
+                useTopicMarkers,
+                { listMargin: '0', itemMarginBottomPt: 2 }
+              );
+              return `<tr>
+              <td style="border: 1pt solid #1D4ED8; padding: 5pt; text-align: center; vertical-align: top; background-color: #EFF6FF; color: #1E3A8A; font-size: 9.5pt;">
+                <strong>${escapeHtml(bloco.aeCode)}</strong><br />
+                <span style="font-size: 8.5pt;">${qLabel}</span>
+              </td>
+              <td style="border: 1pt solid #1D4ED8; padding: 5pt 6pt; vertical-align: top; text-align: justify; color: #1F2937; font-size: 9pt;">
+                ${escapeHtml(bloco.descricao)}${descritoresHtml}
+              </td>
+              <td style="border: 1pt solid #1D4ED8; padding: 5pt 6pt; vertical-align: top; text-align: justify; color: #1F2937; font-size: 9pt;">
+                ${conteudosHtml}
+              </td>
+            </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+` : ''}${showBloomReference ? `
         <!-- Section: Taxonomia de Bloom (Cyan #00b0f0) -->
         <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 12pt; margin-bottom: 0pt; border: 1pt solid black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
           <tr>
@@ -499,7 +912,7 @@ export function buildDocumentHTML(
             </td>
           </tr>
         </table>
-
+` : ''}${showStrategiesLegend ? `
         <!-- Section: ESTRATÉGIA/METODOLOGIAS (Cyan #00b0f0) -->
         <table border="1" style="width: 100%; border-collapse: collapse; margin-bottom: 0pt; border: 1pt solid black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
           <tr>
@@ -534,7 +947,7 @@ export function buildDocumentHTML(
             </td>
           </tr>
         </table>
-
+` : ''}
         <!-- Section 2: PLANO DE AULA SEMANAL (Cyan #00b0f0) -->
         <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 12pt; margin-bottom: 12pt; border: 1pt solid black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
           <tr>
@@ -546,7 +959,7 @@ export function buildDocumentHTML(
 
         <!-- Weekly Tables List -->
         ${tableRows}
-
+${showReferences ? `
         <!-- Section 5: Referências (Yellow #ffc000) -->
         <table border="1" style="width: 100%; border-collapse: collapse; margin-top: 12pt; margin-bottom: 0pt; border: 1pt solid black; font-size: 11pt; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">
           <tr>
@@ -562,7 +975,7 @@ export function buildDocumentHTML(
               <p style="margin: 0; text-align: justify; line-height: 1.15; font-family: Cambria, 'Cambria Math', Georgia, serif;">FERRAZ, Ana Paula do C. M. e BELHOT, Renato V.. <strong>Taxonomia de Bloom: revisão teórica e apresentação das adequações do instrumento para definição de objetivos instrucionais</strong>. Gest. Prod., São Carlos, v. 17, n. 2, p. 421-431, 2010.</p>
             </td>
           </tr>
-        </table>
+        </table>` : ''}
     </div>
   `;
 }

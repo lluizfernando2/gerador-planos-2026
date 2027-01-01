@@ -3,6 +3,7 @@ import type { Cell, Row, Worksheet } from 'exceljs';
 import {
   buildAllRowFieldsRecord,
   buildFilledFileName,
+  detectAnyFieldFromLabel,
   detectColumnKeyFromHeader,
   detectScalarFieldFromLabel,
   getDatasetForPeriodicity,
@@ -38,6 +39,7 @@ import {
   numberToExcelColLetter,
   resolveColumnCellBindingValue,
   resolveScalarBindingValue,
+  resolveScalarCellText,
   VisualColumnCellBinding,
   VisualMappingState,
   VisualTemplateModel,
@@ -332,7 +334,7 @@ export async function analyzeXlsxTemplate(
   }
   if (headerFields.length === 0 && tables.length === 0) {
     warnings.push(
-      'Nenhuma tag {{...}} ou tabela compatível foi detectada automaticamente na planilha. Baixe o modelo .xlsx exemplo ou insira tags do Guia de Tags.'
+      'Nenhuma tag {{...}} ou tabela compatível foi detectada automaticamente na planilha. Clique nas células da página para escolher o preenchimento ou insira tags do Guia de Marcadores.'
     );
   }
 
@@ -415,7 +417,7 @@ export async function fillXlsxTemplate(
         const baseText = hasOverride ? (overrideText ?? '') : getCellText(cell);
         const nextText =
           binding && scalarValue
-            ? applySmartTextInsertion(baseText, scalarValue, binding.insertMode)
+            ? resolveScalarCellText(baseText, binding, context)
             : baseText;
 
         cell.value = sanitizeSpreadsheetText(nextText);
@@ -793,6 +795,7 @@ export async function extractVisualXlsxModel(
     const headerScanLimit = detectedTable
       ? Math.max(1, detectedTable.headerRowIndex - 1)
       : Math.min(rowCount, 20);
+    const horizontallyBoundLabels = new Set<string>();
 
     const rows: VisualXlsxCell[][] = [];
     for (let r = 1; r <= rowCount; r++) {
@@ -857,23 +860,37 @@ export async function extractVisualXlsxModel(
             const colonIdx = text.indexOf(':');
             const labelCandidate = colonIdx > 0 ? text.slice(0, colonIdx).trim() : text;
             const valuePart = colonIdx > 0 ? text.slice(colonIdx + 1).trim() : '';
-            const matched = detectScalarFieldFromLabel(labelCandidate);
+            const matched = detectAnyFieldFromLabel(labelCandidate);
 
             if (matched) {
               const nextCol = c + (span?.colSpan || 1);
               const nextText = nextCol <= colCount ? getCellText(rowObj.getCell(nextCol)) : '';
+              const nextAddr = `xlsx:s:${sheetIdx}:r:${r}:c:${nextCol}`;
+              const nextCellHasTagOrBinding =
+                nextCol <= colCount &&
+                (nextText.includes('{{') || Boolean(initialAutoMapping.scalarBindings[nextAddr]));
               const hasEmptyAdj =
-                nextCol <= colCount && isPlaceholderValue(nextText) && !nextText.includes('{{');
+                nextCol <= colCount &&
+                isPlaceholderValue(nextText) &&
+                !nextText.includes('{{') &&
+                !initialAutoMapping.scalarBindings[nextAddr];
 
-              if (valuePart === '' && hasEmptyAdj) {
-                initialAutoMapping.scalarBindings[`xlsx:s:${sheetIdx}:r:${r}:c:${nextCol}`] = {
+              if (valuePart === '' && nextCellHasTagOrBinding) {
+                horizontallyBoundLabels.add(address);
+              } else if (valuePart === '' && hasEmptyAdj) {
+                initialAutoMapping.scalarBindings[nextAddr] = {
                   fields: [matched],
                   fieldKey: matched,
                   separator: 'dash',
                   insertMode: 'replace',
                   origin: 'auto',
                 };
-              } else if (colonIdx > 0 && isPlaceholderValue(valuePart)) {
+                horizontallyBoundLabels.add(address);
+              } else if (
+                colonIdx > 0 &&
+                isPlaceholderValue(valuePart) &&
+                !initialAutoMapping.scalarBindings[address]
+              ) {
                 initialAutoMapping.scalarBindings[address] = {
                   fields: [matched],
                   fieldKey: matched,
@@ -881,6 +898,7 @@ export async function extractVisualXlsxModel(
                   insertMode: 'smart',
                   origin: 'auto',
                 };
+                horizontallyBoundLabels.add(address);
               }
             }
           }
@@ -890,6 +908,62 @@ export async function extractVisualXlsxModel(
       rows.push(rowCells);
     }
 
+    // Vertical label-above-empty-cell pass (e.g. A2="Escola", A3="")
+    for (let r = 1; r <= headerScanLimit; r++) {
+      if (detectedTable && (r === detectedTable.headerRowIndex || r === detectedTable.templateRowIndex)) {
+        continue;
+      }
+      const rowCells = rows[r - 1];
+      if (!rowCells) continue;
+      for (let c = 1; c <= colCount; c++) {
+        const cell = rowCells[c - 1];
+        if (
+          !cell ||
+          cell.isMergedSlave ||
+          !cell.text ||
+          cell.text.includes('{{') ||
+          initialAutoMapping.scalarBindings[cell.address] ||
+          horizontallyBoundLabels.has(cell.address)
+        ) {
+          continue;
+        }
+        const colonIdx = cell.text.indexOf(':');
+        const labelCandidate = colonIdx > 0 ? cell.text.slice(0, colonIdx).trim() : cell.text;
+        const valuePart = colonIdx > 0 ? cell.text.slice(colonIdx + 1).trim() : '';
+        if (valuePart !== '' && !isPlaceholderValue(valuePart)) continue;
+
+        const matched = detectAnyFieldFromLabel(labelCandidate);
+        if (!matched) continue;
+
+        const belowRowIdx = r + (cell.rowSpan || 1);
+        if (belowRowIdx > rowCount) continue;
+        if (
+          detectedTable &&
+          (belowRowIdx === detectedTable.headerRowIndex || belowRowIdx === detectedTable.templateRowIndex)
+        ) {
+          continue;
+        }
+        const belowCell = rows[belowRowIdx - 1]?.[c - 1];
+        if (
+          belowCell &&
+          !belowCell.isMergedSlave &&
+          isPlaceholderValue(belowCell.text) &&
+          !belowCell.text.includes('{{') &&
+          !initialAutoMapping.scalarBindings[belowCell.address]
+        ) {
+          initialAutoMapping.scalarBindings[belowCell.address] = {
+            fields: [matched],
+            fieldKey: matched,
+            separator: 'dash',
+            insertMode: 'replace',
+            origin: 'auto',
+          };
+        }
+      }
+    }
+
+    const colWidths = Array.from({ length: colCount }, (_, idx) => Number(sheet.getColumn(idx + 1).width) || 14);
+
     xlsxSheets.push({
       tableId,
       sheetIndex: sheetIdx,
@@ -897,6 +971,7 @@ export async function extractVisualXlsxModel(
       rowCount,
       colCount,
       rows,
+      colWidths,
     });
   });
 

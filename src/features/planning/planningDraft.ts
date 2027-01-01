@@ -1,6 +1,7 @@
 import { MarginSettings, PlanFormat, WeekPlan } from '../../types';
 
 export interface PlanningIdentification {
+  regionalUnit?: string;
   schoolName: string;
   docenteName: string;
   segment: 'ENSINO FUNDAMENTAL ANOS FINAIS' | 'ENSINO MÉDIO';
@@ -41,6 +42,7 @@ export interface PlanningDraft {
 export function createEmptyPlanningDraft(): PlanningDraft {
   return {
     identification: {
+      regionalUnit: '',
       schoolName: '',
       docenteName: '',
       segment: 'ENSINO FUNDAMENTAL ANOS FINAIS',
